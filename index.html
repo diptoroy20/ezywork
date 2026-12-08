@@ -1,0 +1,120 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Workspace - Free Online Tools</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <header>
+        <div class="logo">My Workspace</div>
+        <nav>
+            <a href="#home">Home</a>
+            <a href="#tools">All Tools</a>
+            <a href="#about">About</a>
+        </nav>
+    </header>
+
+    <main id="home">
+        <section class="hero">
+            <span class="tag">YOUR PERSONAL WORKSPACE</span>
+            <h1>Your Everyday Work,<br>
+                <span>Simplified.</span>
+            </h1>
+            <p>Free online tools to make your everyday work easier,
+               faster and more productive.</p>
+        </section>
+
+        <section id="tools" class="tools">
+            <h2>Explore Our Tools</h2>
+            <p class="subtitle">Choose a tool to get started.</p>
+
+            <div class="tool-grid">
+
+                <div class="tool-card">
+                    <div class="tool-icon">📊</div>
+                    <h3>PDF to Excel</h3>
+                    <p>Convert PDF tables into editable Excel files.</p>
+                    <button onclick="openConverter()">
+                        Open Tool →
+                    </button>
+                </div>
+
+                <div class="tool-card coming">
+                    <div class="tool-icon">📄</div>
+                    <h3>PDF Tools</h3>
+                    <p>More PDF utilities coming soon.</p>
+                    <span>Coming Soon</span>
+                </div>
+
+                <div class="tool-card coming">
+                    <div class="tool-icon">📑</div>
+                    <h3>Excel Tools</h3>
+                    <p>Manage and organize Excel documents.</p>
+                    <span>Coming Soon</span>
+                </div>
+
+                <div class="tool-card coming">
+                    <div class="tool-icon">🧮</div>
+                    <h3>Calculators</h3>
+                    <p>Useful calculators for everyday work.</p>
+                    <span>Coming Soon</span>
+                </div>
+
+            </div>
+        </section>
+
+<section id="converter" class="converter">
+    <h2>PDF to Excel Converter</h2>
+    <p class="subtitle">
+        Extract PDF content and convert it into Excel.
+    </p>
+
+    <div class="upload-box">
+        <div class="tool-icon">📄</div>
+        <h3>Select Your PDF File</h3>
+        <p>Choose a PDF document from your computer.</p>
+
+        <input type="file" id="pdfFile" accept=".pdf,application/pdf">
+
+        <button id="convertBtn" onclick="convertPDF()">
+            Convert to Excel
+        </button>
+
+        <p id="status"></p>
+        <button id="downloadBtn" hidden onclick="downloadExcel()">
+            Download Excel File
+        </button>
+        <button id="previewBtn" hidden onclick="previewExcel()">
+    Preview Data
+</button>
+
+<div id="previewContainer" hidden>
+    <button id="closePreviewBtn" onclick="closePreview()">
+        Close Preview ✕
+    </button>
+    <div id="previewContent"></div>
+</div>
+    </div>
+</section>
+
+        <section id="about" class="about">
+            <h2>One Workspace. Many Solutions.</h2>
+            <p>My Workspace is designed to make everyday
+               tasks easier with simple and useful online tools.</p>
+        </section>
+    </main>
+
+    <footer>
+        © 2026 My Workspace. All rights reserved.
+    </footer>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
