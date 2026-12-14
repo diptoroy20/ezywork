@@ -7,6 +7,8 @@
   <title>My Workspace | File Transfer</title>
   <link rel="stylesheet" href="style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -52,7 +54,7 @@
             <code id="shareCode">—</code>
             <button id="copyCodeBtn" class="button button-copy" type="button">Copy</button>
           </div>
-          <p class="hint">Keep this code private. The other device must enter it to connect.</p>
+          <div class="qr-connection"><div id="qrCode" class="qr-code" aria-label="QR code for this transfer"></div><p>Scan this QR code on the receiving device to connect automatically.</p></div><p class="hint">Keep this code private. Only share it with the device you want to connect.</p>
           <div class="progress-wrap hidden" id="sendProgressWrap">
             <div class="progress-caption"><span id="sendProgressLabel">Waiting for receiver…</span><span id="sendPercent">0%</span></div>
             <div class="progress-track"><div id="sendProgressBar" class="progress-bar"></div></div>
@@ -68,7 +70,7 @@
 
         <label class="field-label" for="codeInput">Transfer code</label>
         <input id="codeInput" class="code-input" type="text" placeholder="Paste the sender's code" autocomplete="off" spellcheck="false">
-        <button id="connectBtn" class="button button-dark" type="button">Connect to sender</button>
+        <button id="scanQrBtn" class="button button-scan" type="button">Scan QR code with camera</button><div id="qrReaderWrap" class="qr-reader-wrap hidden"><div id="qrReader"></div><button id="stopScanBtn" class="button button-stop" type="button">Stop camera</button></div><button id="connectBtn" class="button button-dark" type="button">Connect to sender</button>
 
         <div id="receiveProgressWrap" class="progress-wrap hidden">
           <div class="progress-caption"><span id="receiveProgressLabel">Waiting for files…</span><span id="receivePercent">0%</span></div>

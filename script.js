@@ -15,8 +15,9 @@
     createBtn: $("createBtn"), shareArea: $("shareArea"), shareCode: $("shareCode"),
     copyCodeBtn: $("copyCodeBtn"), sendBtn: $("sendBtn"),
     sendProgressWrap: $("sendProgressWrap"), sendProgressLabel: $("sendProgressLabel"),
-    sendPercent: $("sendPercent"), sendProgressBar: $("sendProgressBar"),
+    sendPercent: $("sendPercent"), sendProgressBar: $("sendProgressBar"), qrCode: $("qrCode"),
     codeInput: $("codeInput"), connectBtn: $("connectBtn"),
+    scanQrBtn: $("scanQrBtn"), stopScanBtn: $("stopScanBtn"), qrReaderWrap: $("qrReaderWrap"),
     receiveProgressWrap: $("receiveProgressWrap"), receiveProgressLabel: $("receiveProgressLabel"),
     receivePercent: $("receivePercent"), receiveProgressBar: $("receiveProgressBar"),
     receivedArea: $("receivedArea"), receivedFiles: $("receivedFiles")
@@ -28,6 +29,7 @@
   let incoming = null;
   let receivedCount = 0;
   let transferBusy = false;
+  let qrScanner = null;
 
   $("year").textContent = new Date().getFullYear();
 
@@ -146,6 +148,10 @@
       peer = createPeer();
       peer.on("open", (id) => {
         els.shareCode.textContent = id;
+        els.qrCode.innerHTML = "";
+        if (typeof QRCode !== "undefined") {
+          new QRCode(els.qrCode, { text: id, width: 176, height: 176, correctLevel: QRCode.CorrectLevel.M });
+        } else { els.qrCode.textContent = "QR library unavailable"; }
         els.shareArea.classList.remove("hidden");
         els.sendBtn.classList.add("hidden");
         els.sendProgressWrap.classList.add("hidden");
@@ -181,6 +187,49 @@
       setStatus("Copy was blocked by the browser. Select and copy the code manually.", "error");
     }
   });
+
+
+  async function startQrScanner() {
+    if (typeof Html5Qrcode === "undefined") {
+      setStatus("QR scanner library could not load. Enter the code manually.", "error");
+      return;
+    }
+    els.qrReaderWrap.classList.remove("hidden");
+    els.scanQrBtn.disabled = true;
+    try {
+      qrScanner = new Html5Qrcode("qrReader");
+      await qrScanner.start(
+        { facingMode: "environment" },
+        { fps: 10, qrbox: { width: 220, height: 220 } },
+        async (decodedText) => {
+          els.codeInput.value = decodedText.trim();
+          await stopQrScanner();
+          setStatus("QR code scanned. Connecting…", "working");
+          els.connectBtn.click();
+        },
+        () => {}
+      );
+      setStatus("Camera active. Point it at the sender's QR code.", "working");
+    } catch (_) {
+      await stopQrScanner();
+      setStatus("Could not start camera. Allow camera access or enter the code manually.", "error");
+    }
+  }
+
+  async function stopQrScanner() {
+    if (qrScanner) {
+      try {
+        if (qrScanner.isScanning) await qrScanner.stop();
+        await qrScanner.clear();
+      } catch (_) {}
+      qrScanner = null;
+    }
+    els.qrReaderWrap.classList.add("hidden");
+    els.scanQrBtn.disabled = false;
+  }
+
+  els.scanQrBtn.addEventListener("click", startQrScanner);
+  els.stopScanBtn.addEventListener("click", stopQrScanner);
 
   els.connectBtn.addEventListener("click", () => {
     const code = els.codeInput.value.trim();
@@ -363,5 +412,5 @@
     return messages[error?.type] || error?.message || "Connection error. Please try again.";
   }
 
-  window.addEventListener("beforeunload", () => closePeer());
+  window.addEventListener("beforeunload", () => { closePeer(); if (qrScanner?.isScanning) qrScanner.stop().catch(() => {}); });
 })();

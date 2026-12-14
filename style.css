@@ -125,3 +125,15 @@ footer span { padding: 0 5px; }
   .panel-copy { min-height: 0; }
   .field-label { margin-top: 22px; }
 }
+
+/* QR connection */
+.qr-connection { display:flex; align-items:center; gap:16px; margin-top:16px; padding:14px; border:1px solid #e2e8f5; border-radius:12px; background:#fff; }
+.qr-code { flex:0 0 176px; width:176px; min-height:176px; display:grid; place-items:center; padding:8px; border:1px solid #edf0f5; border-radius:8px; background:#fff; }
+.qr-code img, .qr-code canvas { max-width:100%; height:auto; }
+.qr-connection p { margin:0; color:#69778c; font-size:12px; line-height:1.6; }
+.button-scan { margin-top:17px; color:#3155c5; background:#eaf0ff; }
+.button-scan:hover:not(:disabled) { background:#dfe8ff; }
+.qr-reader-wrap { margin-top:12px; padding:12px; border:1px solid #e3e9f2; border-radius:12px; background:#fafcff; }
+#qrReader { width:100%; max-width:340px; margin:0 auto; overflow:hidden; }
+.button-stop { margin-top:10px; color:#a23c3c; background:#fff0f0; }
+@media (max-width:420px) { .qr-connection { flex-direction:column; text-align:center; } .qr-code { flex-basis:auto; } }
