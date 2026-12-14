@@ -1,120 +1,93 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dipto's Workspace - Free Online Tools</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#101827">
+  <title>My Workspace | File Transfer</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+  <script src="script.js" defer></script>
 </head>
 <body>
-
-    <header>
-        <div class="logo">Dipto's Workspace</div>
-        <nav>
-            <a href="#home">Home</a>
-            <a href="#tools">All Tools</a>
-            <a href="#about">About</a>
-        </nav>
+  <main class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="My Workspace home">
+        <span class="brand-mark">MW</span>
+        <span>My Workspace</span>
+      </a>
+      <span class="secure-label"><span class="secure-dot"></span> Peer-to-peer transfer</span>
     </header>
 
-    <main id="home">
-        <section class="hero">
-            <span class="tag">YOUR PERSONAL WORKSPACE</span>
-            <h1>Your Everyday Work,<br>
-                <span>Simplified.</span>
-            </h1>
-            <p>Free online tools to make your everyday work easier,
-               faster and more productive.</p>
-        </section>
+    <section class="hero">
+      <div class="eyebrow">SIMPLE • PRIVATE • FAST</div>
+      <h1>Send files.<br><span>Not through the cloud.</span></h1>
+      <p>Connect two devices with a one-time code and transfer files directly in your browser.</p>
+    </section>
 
-        <section id="tools" class="tools">
-            <h2>Explore Our Tools</h2>
-            <p class="subtitle">Choose a tool to get started.</p>
+    <section class="connection-status" aria-live="polite">
+      <span id="statusDot" class="status-dot"></span>
+      <span id="statusText">Ready to connect</span>
+    </section>
 
-            <div class="tool-grid">
+    <section class="transfer-grid">
+      <article class="panel">
+        <div class="panel-icon send-icon">↑</div>
+        <h2>Send files</h2>
+        <p class="panel-copy">Create a transfer code, then share it with the receiving device.</p>
 
-                <div class="tool-card">
-                    <div class="tool-icon">📊</div>
-                    <h3>PDF to Excel</h3>
-                    <p>Convert PDF tables into editable Excel files.</p>
-                    <button onclick="openConverter()">
-                        Open Tool →
-                    </button>
-                </div>
+        <label class="drop-zone" id="dropZone" for="fileInput">
+          <span class="upload-symbol">＋</span>
+          <strong>Choose files or drop them here</strong>
+          <span>Any file type • Multiple files supported</span>
+          <input id="fileInput" type="file" multiple>
+        </label>
+        <div id="selectedFiles" class="file-list empty-list">No files selected yet.</div>
 
-                <div class="tool-card coming">
-                    <div class="tool-icon">📄</div>
-                    <h3>PDF Tools</h3>
-                    <p>More PDF utilities coming soon.</p>
-                    <span>Coming Soon</span>
-                </div>
+        <button id="createBtn" class="button button-primary" type="button">Create transfer code</button>
 
-                <div class="tool-card coming">
-                    <div class="tool-icon">📑</div>
-                    <h3>Excel Tools</h3>
-                    <p>Manage and organize Excel documents.</p>
-                    <span>Coming Soon</span>
-                </div>
+        <div id="shareArea" class="share-area hidden">
+          <div class="share-heading">Your connection code</div>
+          <div class="code-row">
+            <code id="shareCode">—</code>
+            <button id="copyCodeBtn" class="button button-copy" type="button">Copy</button>
+          </div>
+          <p class="hint">Keep this code private. The other device must enter it to connect.</p>
+          <div class="progress-wrap hidden" id="sendProgressWrap">
+            <div class="progress-caption"><span id="sendProgressLabel">Waiting for receiver…</span><span id="sendPercent">0%</span></div>
+            <div class="progress-track"><div id="sendProgressBar" class="progress-bar"></div></div>
+          </div>
+          <button id="sendBtn" class="button button-primary hidden" type="button">Start sending</button>
+        </div>
+      </article>
 
-                <div class="tool-card coming">
-                    <div class="tool-icon">🧮</div>
-                    <h3>Calculators</h3>
-                    <p>Useful calculators for everyday work.</p>
-                    <span>Coming Soon</span>
-                </div>
+      <article class="panel">
+        <div class="panel-icon receive-icon">↓</div>
+        <h2>Receive files</h2>
+        <p class="panel-copy">Enter the code shown on the sending device to connect.</p>
 
-            </div>
-        </section>
+        <label class="field-label" for="codeInput">Transfer code</label>
+        <input id="codeInput" class="code-input" type="text" placeholder="Paste the sender's code" autocomplete="off" spellcheck="false">
+        <button id="connectBtn" class="button button-dark" type="button">Connect to sender</button>
 
-<section id="converter" class="converter">
-    <h2>PDF to Excel Converter</h2>
-    <p class="subtitle">
-        Extract PDF content and convert it into Excel.
-    </p>
+        <div id="receiveProgressWrap" class="progress-wrap hidden">
+          <div class="progress-caption"><span id="receiveProgressLabel">Waiting for files…</span><span id="receivePercent">0%</span></div>
+          <div class="progress-track"><div id="receiveProgressBar" class="progress-bar"></div></div>
+        </div>
+        <div id="receivedArea" class="received-area hidden">
+          <div class="share-heading">Received files</div>
+          <div id="receivedFiles" class="file-list"></div>
+        </div>
+      </article>
+    </section>
 
-    <div class="upload-box">
-        <div class="tool-icon">📄</div>
-        <h3>Select Your PDF File</h3>
-        <p>Choose a PDF document from your computer.</p>
+    <section class="notice">
+      <strong>How it works</strong>
+      <p>Files are sent directly between browsers using WebRTC. A connection service helps the devices find each other; the file contents are not uploaded to GitHub. Both devices must keep this page open until the transfer finishes.</p>
+      <p><strong>Network note:</strong> Direct connections may not work on every office, school, mobile or restricted network. This free version uses public signaling/STUN services and does not include a guaranteed TURN relay. Very large transfers also depend on available device memory and browser limits.</p>
+    </section>
 
-        <input type="file" id="pdfFile" accept=".pdf,application/pdf">
-
-        <button id="convertBtn" onclick="convertPDF()">
-            Convert to Excel
-        </button>
-
-        <p id="status"></p>
-        <button id="downloadBtn" hidden onclick="downloadExcel()">
-            Download Excel File
-        </button>
-        <button id="previewBtn" hidden onclick="previewExcel()">
-    Preview Data
-</button>
-
-<div id="previewContainer" hidden>
-    <button id="closePreviewBtn" onclick="closePreview()">
-        Close Preview ✕
-    </button>
-    <div id="previewContent"></div>
-</div>
-    </div>
-</section>
-
-        <section id="about" class="about">
-            <h2>One Workspace. Many Solutions.</h2>
-            <p>Dipto's Workspace is designed to make everyday
-               tasks easier with simple and useful online tools.</p>
-        </section>
-    </main>
-
-    <footer>
-        © 2030 Dipto's Workspace. All rights reserved.
-    </footer>
-
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="script.js"></script>
+    <footer>© <span id="year"></span> My Workspace <span>•</span> File Transfer</footer>
+  </main>
 </body>
 </html>

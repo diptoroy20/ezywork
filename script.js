@@ -1,357 +1,367 @@
-let excelWorkbook = null;
+/* My Workspace - browser-to-browser file transfer
+   Uses PeerJS for WebRTC signaling and data connections.
+   File data is sent through the WebRTC data channel, not stored on GitHub.
+*/
+(() => {
+  "use strict";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-    "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const CHUNK_SIZE = 16 * 1024;
+  const MAX_BUFFERED = 512 * 1024;
+  const $ = (id) => document.getElementById(id);
 
-function openConverter() {
-    document.getElementById("converter").scrollIntoView({
-        behavior: "smooth"
-    });
-    document.getElementById("previewBtn").hidden = true;
-    document.getElementById("previewContainer").hidden = true;
-}
+  const els = {
+    statusDot: $("statusDot"), statusText: $("statusText"),
+    fileInput: $("fileInput"), dropZone: $("dropZone"), selectedFiles: $("selectedFiles"),
+    createBtn: $("createBtn"), shareArea: $("shareArea"), shareCode: $("shareCode"),
+    copyCodeBtn: $("copyCodeBtn"), sendBtn: $("sendBtn"),
+    sendProgressWrap: $("sendProgressWrap"), sendProgressLabel: $("sendProgressLabel"),
+    sendPercent: $("sendPercent"), sendProgressBar: $("sendProgressBar"),
+    codeInput: $("codeInput"), connectBtn: $("connectBtn"),
+    receiveProgressWrap: $("receiveProgressWrap"), receiveProgressLabel: $("receiveProgressLabel"),
+    receivePercent: $("receivePercent"), receiveProgressBar: $("receiveProgressBar"),
+    receivedArea: $("receivedArea"), receivedFiles: $("receivedFiles")
+  };
 
-// Improved OCR row and column grouping
-function makeOCRRows(words) {
-    const rows = [];
+  let peer = null;
+  let connection = null;
+  let selectedFiles = [];
+  let incoming = null;
+  let receivedCount = 0;
+  let transferBusy = false;
 
-    words.forEach(word => {
-        if (!word.text.trim()) return;
+  $("year").textContent = new Date().getFullYear();
 
-        const y = (word.bbox.y0 + word.bbox.y1) / 2;
+  function setStatus(message, state = "ready") {
+    els.statusText.textContent = message;
+    els.statusDot.className = `status-dot ${state}`;
+  }
 
-        let row = rows.find(r => Math.abs(r.y - y) < 10);
+  function setProgress(kind, percent, label) {
+    const sending = kind === "send";
+    const wrap = sending ? els.sendProgressWrap : els.receiveProgressWrap;
+    const bar = sending ? els.sendProgressBar : els.receiveProgressBar;
+    const pct = sending ? els.sendPercent : els.receivePercent;
+    const caption = sending ? els.sendProgressLabel : els.receiveProgressLabel;
+    wrap.classList.remove("hidden");
+    bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+    pct.textContent = `${Math.round(percent)}%`;
+    caption.textContent = label;
+  }
 
-        if (!row) {
-            row = { y, cells: [] };
-            rows.push(row);
-        }
-
-        row.cells.push({
-            x: word.bbox.x0,
-            right: word.bbox.x1,
-            text: word.text
-        });
-    });
-
-    rows.sort((a, b) => a.y - b.y);
-
-    return rows.map(row => {
-        row.cells.sort((a, b) => a.x - b.x);
-
-        const merged = [];
-
-        row.cells.forEach(cell => {
-            const previous = merged[merged.length - 1];
-
-            if (previous && cell.x - previous.right < 18) {
-                previous.text += " " + cell.text;
-                previous.right = cell.right;
-            } else {
-                merged.push({ ...cell });
-            }
-        });
-
-        return merged.map(cell => cell.text);
-    });
-}
-
-// Improved selectable PDF text grouping
-function makePDFRows(items) {
-    const positioned = items
-        .filter(item => item.str && item.str.trim())
-        .map(item => ({
-            x: item.transform[4],
-            y: item.transform[5],
-            width: item.width || 0,
-            text: item.str.trim()
-        }))
-        .sort((a, b) => b.y - a.y || a.x - b.x);
-
-    const rows = [];
-
-    positioned.forEach(item => {
-        let row = rows.find(r => Math.abs(r.y - item.y) < 4);
-
-        if (!row) {
-            row = { y: item.y, cells: [] };
-            rows.push(row);
-        }
-
-        row.cells.push(item);
-    });
-
-    rows.sort((a, b) => b.y - a.y);
-
-    return rows.map(row => {
-        row.cells.sort((a, b) => a.x - b.x);
-
-        const merged = [];
-
-        row.cells.forEach(cell => {
-            const previous = merged[merged.length - 1];
-
-            const gap = previous
-                ? cell.x - (previous.x + previous.width)
-                : Infinity;
-
-            if (previous && gap >= -2 && gap < 10) {
-                previous.text += " " + cell.text;
-                previous.width =
-                    Math.max(
-                        previous.x + previous.width,
-                        cell.x + cell.width
-                    ) - previous.x;
-            } else {
-                merged.push({ ...cell });
-            }
-        });
-
-        return merged.map(cell => cell.text);
-    });
-}
-
-// Convert PDF
-async function convertPDF() {
-    const file = document.getElementById("pdfFile").files[0];
-    const status = document.getElementById("status");
-    const downloadBtn = document.getElementById("downloadBtn");
-    const convertBtn = document.getElementById("convertBtn");
-
-    if (!file || file.type !== "application/pdf") {
-        status.textContent = "Please select a valid PDF file.";
-        return;
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes)) return "";
+    if (bytes < 1024) return `${bytes} B`;
+    const units = ["KB", "MB", "GB", "TB"];
+    let value = bytes / 1024;
+    let index = 0;
+    while (value >= 1024 && index < units.length - 1) {
+      value /= 1024;
+      index++;
     }
+    return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[index]}`;
+  }
 
-    let ocrWorker = null;
+  function safeName(name) {
+    return String(name || "download").replace(/[\\/]/g, "_");
+  }
 
+  function renderSelectedFiles() {
+    if (!selectedFiles.length) {
+      els.selectedFiles.textContent = "No files selected yet.";
+      els.selectedFiles.classList.add("empty-list");
+      return;
+    }
+    els.selectedFiles.classList.remove("empty-list");
+    els.selectedFiles.innerHTML = selectedFiles.map((file, index) =>
+      `<div class="file-row"><span class="file-name" title="${escapeHTML(file.name)}">${escapeHTML(file.name)}</span><span>${formatBytes(file.size)}</span><button class="remove-file" data-index="${index}" aria-label="Remove ${escapeHTML(file.name)}">×</button></div>`
+    ).join("");
+    els.selectedFiles.querySelectorAll(".remove-file").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectedFiles.splice(Number(button.dataset.index), 1);
+        renderSelectedFiles();
+      });
+    });
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
+
+  function closePeer() {
+    if (connection) {
+      try { connection.close(); } catch (_) {}
+      connection = null;
+    }
+    if (peer) {
+      try { peer.destroy(); } catch (_) {}
+      peer = null;
+    }
+  }
+
+  function createPeer() {
+    if (typeof Peer === "undefined") {
+      throw new Error("The connection library could not load. Check your internet connection and reload this page.");
+    }
+    // PeerJS's public cloud broker is used only for exchanging connection details.
+    // WebRTC attempts a direct encrypted peer-to-peer connection using STUN.
+    return new Peer(undefined, { debug: 1 });
+  }
+
+  els.fileInput.addEventListener("change", (event) => {
+    selectedFiles = Array.from(event.target.files || []);
+    renderSelectedFiles();
+  });
+
+  ["dragenter", "dragover"].forEach((eventName) => {
+    els.dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      els.dropZone.classList.add("drag-over");
+    });
+  });
+  ["dragleave", "drop"].forEach((eventName) => {
+    els.dropZone.addEventListener(eventName, (event) => {
+      event.preventDefault();
+      els.dropZone.classList.remove("drag-over");
+    });
+  });
+  els.dropZone.addEventListener("drop", (event) => {
+    const files = Array.from(event.dataTransfer?.files || []);
+    if (files.length) {
+      selectedFiles = files;
+      renderSelectedFiles();
+    }
+  });
+
+  els.createBtn.addEventListener("click", async () => {
+    if (!selectedFiles.length) {
+      setStatus("Choose at least one file before creating a code.", "error");
+      return;
+    }
+    closePeer();
+    els.createBtn.disabled = true;
+    setStatus("Creating a secure connection code…", "working");
     try {
-        convertBtn.disabled = true;
-        downloadBtn.hidden = true;
-        document.getElementById("previewBtn").hidden = true;
-        document.getElementById("previewContainer").hidden = true;
-        excelWorkbook = null;
-
-        status.textContent = "Opening PDF...";
-
-        const pdf = await pdfjsLib.getDocument({
-            data: new Uint8Array(await file.arrayBuffer())
-        }).promise;
-
-        const workbook = XLSX.utils.book_new();
-        let successfulPages = 0;
-
-        for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-
-            status.textContent =
-                `Processing page ${pageNumber} of ${pdf.numPages}...`;
-
-            const page = await pdf.getPage(pageNumber);
-            const content = await page.getTextContent();
-
-            let rows = [];
-
-            const selectableText = content.items
-                .map(item => item.str)
-                .join(" ")
-                .trim();
-
-            // First try normal PDF text extraction
-            if (selectableText.length >= 30) {
-                rows = makePDFRows(content.items);
-            }
-
-            // If no selectable text exists, use OCR
-            if (rows.length === 0) {
-                status.textContent =
-                    `Scanned page detected. Running OCR on page ${pageNumber}...`;
-
-                if (!ocrWorker) {
-                    ocrWorker = await Tesseract.createWorker(
-                        "eng",
-                        1,
-                        {
-                            logger: message => {
-                                if (message.status === "recognizing text") {
-                                    status.textContent =
-                                        `OCR progress (page ${pageNumber}): ${Math.round(message.progress * 100)}%`;
-                                }
-                            }
-                        }
-                    );
-                }
-
-                const viewport = page.getViewport({ scale: 2 });
-                const canvas = document.createElement("canvas");
-
-                canvas.width = viewport.width;
-                canvas.height = viewport.height;
-
-                const context = canvas.getContext("2d");
-
-                await page.render({
-                    canvasContext: context,
-                    viewport: viewport
-                }).promise;
-
-                const result = await ocrWorker.recognize(canvas);
-
-                rows = makeOCRRows(result.data.words || []);
-
-                canvas.width = 0;
-                canvas.height = 0;
-            }
-
-            if (rows.length > 0) {
-                const worksheet = XLSX.utils.aoa_to_sheet(rows);
-
-                // Automatically adjust Excel column widths
-                const maxColumns = Math.max(...rows.map(row => row.length));
-
-                worksheet["!cols"] = Array.from(
-                    { length: maxColumns },
-                    (_, columnIndex) => {
-                        const maxLength = rows.reduce(
-                            (max, row) => Math.max(
-                                max,
-                                String(row[columnIndex] ?? "").length
-                            ),
-                            0
-                        );
-
-                        return {
-                            wch: Math.min(Math.max(maxLength + 2, 10), 40)
-                        };
-                    }
-                );
-
-                XLSX.utils.book_append_sheet(
-                    workbook,
-                    worksheet,
-                    `Page_${pageNumber}`
-                );
-
-                successfulPages++;
-            }
+      peer = createPeer();
+      peer.on("open", (id) => {
+        els.shareCode.textContent = id;
+        els.shareArea.classList.remove("hidden");
+        els.sendBtn.classList.add("hidden");
+        els.sendProgressWrap.classList.add("hidden");
+        els.createBtn.disabled = false;
+        setStatus("Code created. Waiting for the receiving device.", "ready");
+      });
+      peer.on("connection", (conn) => {
+        if (connection && connection.open) {
+          conn.close();
+          return;
         }
-
-        if (successfulPages === 0) {
-            throw new Error("No readable text found in this PDF.");
-        }
-
-        excelWorkbook = workbook;
-
-        status.textContent =
-            `Success! Processed ${successfulPages} of ${pdf.numPages} pages.`;
-
-        downloadBtn.hidden = false;
-        document.getElementById("previewBtn").hidden = false;
-
+        connection = conn;
+        prepareConnection(conn, "sender");
+      });
+      peer.on("error", (error) => {
+        els.createBtn.disabled = false;
+        setStatus(peerErrorMessage(error), "error");
+      });
+      peer.on("disconnected", () => setStatus("Signaling connection interrupted. Reconnecting…", "working"));
     } catch (error) {
-        console.error(error);
-        status.textContent = "Conversion failed: " + error.message;
-
-    } finally {
-        if (ocrWorker) {
-            await ocrWorker.terminate();
-        }
-
-        convertBtn.disabled = false;
+      els.createBtn.disabled = false;
+      setStatus(error.message || "Could not create a transfer code.", "error");
     }
-}
+  });
 
-// Download Excel
-function downloadExcel() {
-    if (!excelWorkbook) return;
+  els.copyCodeBtn.addEventListener("click", async () => {
+    const code = els.shareCode.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(code);
+      els.copyCodeBtn.textContent = "Copied!";
+      setTimeout(() => { els.copyCodeBtn.textContent = "Copy"; }, 1600);
+    } catch (_) {
+      setStatus("Copy was blocked by the browser. Select and copy the code manually.", "error");
+    }
+  });
 
-    XLSX.writeFile(
-        excelWorkbook,
-        "My_Workspace_Converted.xlsx"
-    );
-}
+  els.connectBtn.addEventListener("click", () => {
+    const code = els.codeInput.value.trim();
+    if (!code) {
+      setStatus("Enter the sender's transfer code.", "error");
+      return;
+    }
+    closePeer();
+    els.connectBtn.disabled = true;
+    setStatus("Connecting to sender…", "working");
+    try {
+      peer = createPeer();
+      peer.on("open", () => {
+        connection = peer.connect(code, { reliable: true, serialization: "binary" });
+        prepareConnection(connection, "receiver");
+      });
+      peer.on("error", (error) => {
+        els.connectBtn.disabled = false;
+        setStatus(peerErrorMessage(error), "error");
+      });
+    } catch (error) {
+      els.connectBtn.disabled = false;
+      setStatus(error.message || "Could not connect.", "error");
+    }
+  });
 
-// Show converted Excel data
-function previewExcel() {
-    if (!excelWorkbook) return;
-
-    const container = document.getElementById("previewContainer");
-    const content = document.getElementById("previewContent");
-
-    content.replaceChildren();
-
-    excelWorkbook.SheetNames.forEach(sheetName => {
-        const sheet = excelWorkbook.Sheets[sheetName];
-
-        const rows = XLSX.utils.sheet_to_json(sheet, {
-            header: 1,
-            defval: ""
-        });
-
-        const heading = document.createElement("h3");
-        heading.textContent = sheetName;
-        content.appendChild(heading);
-
-        if (!rows.length || !rows.some(row =>
-            row.some(cell => String(cell).trim() !== "")
-        )) {
-            const message = document.createElement("p");
-            message.textContent = "No readable data found.";
-            content.appendChild(message);
-            return;
-        }
-
-        const table = document.createElement("table");
-        table.className = "preview-table";
-
-        const maxColumns = Math.max(...rows.map(row => row.length));
-
-        const thead = document.createElement("thead");
-        const headerRow = document.createElement("tr");
-
-        ["Row", ...Array.from(
-            { length: maxColumns },
-            (_, i) => `Column ${i + 1}`
-        )].forEach(value => {
-            const th = document.createElement("th");
-            th.textContent = value;
-            headerRow.appendChild(th);
-        });
-
-        thead.appendChild(headerRow);
-        table.appendChild(thead);
-
-        const tbody = document.createElement("tbody");
-
-        rows.slice(0, 20).forEach((row, index) => {
-            const tr = document.createElement("tr");
-
-            const numberCell = document.createElement("td");
-            numberCell.textContent = index + 1;
-            tr.appendChild(numberCell);
-
-            for (let i = 0; i < maxColumns; i++) {
-                const td = document.createElement("td");
-                td.textContent = row[i] ?? "";
-                tr.appendChild(td);
-            }
-
-            tbody.appendChild(tr);
-        });
-
-        table.appendChild(tbody);
-        content.appendChild(table);
-
-        if (rows.length > 20) {
-            const note = document.createElement("p");
-            note.textContent =
-                `Showing first 20 of ${rows.length} rows. Download Excel for all data.`;
-            content.appendChild(note);
-        }
+  function prepareConnection(conn, role) {
+    conn.on("open", () => {
+      els.connectBtn.disabled = false;
+      setStatus("Devices connected. Ready to transfer.", "connected");
+      if (role === "sender") {
+        els.sendBtn.classList.remove("hidden");
+        els.sendProgressWrap.classList.remove("hidden");
+        setProgress("send", 0, "Receiver connected. Ready to send.");
+      } else {
+        els.receiveProgressWrap.classList.remove("hidden");
+        setProgress("receive", 0, "Connected. Waiting for sender to start…");
+      }
     });
 
-    container.hidden = false;
-}
+    conn.on("data", (data) => {
+      if (role === "receiver") handleIncomingData(data);
+    });
 
-function closePreview() {
-    document.getElementById("previewContainer").hidden = true;
-}
+    conn.on("close", () => {
+      transferBusy = false;
+      els.connectBtn.disabled = false;
+      els.sendBtn.disabled = false;
+      setStatus("Connection closed. Create or enter a code to connect again.", "ready");
+    });
+
+    conn.on("error", () => {
+      transferBusy = false;
+      els.connectBtn.disabled = false;
+      els.sendBtn.disabled = false;
+      setStatus("The connection encountered an error. Please reconnect and try again.", "error");
+    });
+  }
+
+  els.sendBtn.addEventListener("click", async () => {
+    if (!connection?.open || transferBusy || !selectedFiles.length) return;
+    transferBusy = true;
+    els.sendBtn.disabled = true;
+    try {
+      const totalBytes = selectedFiles.reduce((sum, file) => sum + file.size, 0);
+      let sentBytes = 0;
+      for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
+        const file = selectedFiles[fileIndex];
+        connection.send({
+          type: "file-start",
+          name: file.name,
+          size: file.size,
+          mime: file.type || "application/octet-stream",
+          index: fileIndex + 1,
+          total: selectedFiles.length
+        });
+
+        for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
+          const buffer = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
+          await waitForBufferSpace(connection);
+          if (!connection.open) throw new Error("The receiving device disconnected.");
+          connection.send(buffer);
+          sentBytes += buffer.byteLength;
+          const percent = totalBytes ? (sentBytes / totalBytes) * 100 : 100;
+          setProgress("send", percent, `Sending ${file.name} (${formatBytes(sentBytes)} of ${formatBytes(totalBytes)})`);
+        }
+        connection.send({ type: "file-end" });
+      }
+      setProgress("send", 100, "All files sent successfully.");
+      setStatus("Transfer completed successfully.", "connected");
+    } catch (error) {
+      setStatus(error.message || "File transfer failed.", "error");
+    } finally {
+      transferBusy = false;
+      els.sendBtn.disabled = false;
+    }
+  });
+
+  function waitForBufferSpace(conn) {
+    return new Promise((resolve, reject) => {
+      const started = Date.now();
+      const check = () => {
+        if (!conn.open) return reject(new Error("Connection closed during transfer."));
+        const buffered = conn.dataChannel?.bufferedAmount || 0;
+        if (buffered < MAX_BUFFERED) return resolve();
+        if (Date.now() - started > 120000) return reject(new Error("Transfer timed out while waiting for the network."));
+        setTimeout(check, 30);
+      };
+      check();
+    });
+  }
+
+  function handleIncomingData(data) {
+    if (data && typeof data === "object" && !(data instanceof ArrayBuffer) && !(data instanceof Blob)) {
+      if (data.type === "file-start") {
+        incoming = {
+          name: safeName(data.name),
+          size: Number(data.size) || 0,
+          mime: data.mime || "application/octet-stream",
+          chunks: [],
+          received: 0
+        };
+        setProgress("receive", 0, `Receiving ${incoming.name}…`);
+        return;
+      }
+      if (data.type === "file-end" && incoming) {
+        finishIncomingFile();
+        return;
+      }
+    }
+
+    if (!incoming) return;
+    if (data instanceof ArrayBuffer) {
+      incoming.chunks.push(data);
+      incoming.received += data.byteLength;
+    } else if (data instanceof Blob) {
+      incoming.chunks.push(data);
+      incoming.received += data.size;
+    } else {
+      return;
+    }
+    const percent = incoming.size ? (incoming.received / incoming.size) * 100 : 100;
+    setProgress("receive", percent, `Receiving ${incoming.name} (${formatBytes(incoming.received)} of ${formatBytes(incoming.size)})`);
+  }
+
+  function finishIncomingFile() {
+    const fileData = incoming;
+    incoming = null;
+    const blob = new Blob(fileData.chunks, { type: fileData.mime });
+    const url = URL.createObjectURL(blob);
+    const row = document.createElement("div");
+    row.className = "received-file";
+    const details = document.createElement("div");
+    details.className = "received-details";
+    const name = document.createElement("strong");
+    name.textContent = fileData.name;
+    const size = document.createElement("span");
+    size.textContent = formatBytes(blob.size);
+    details.append(name, size);
+    const link = document.createElement("a");
+    link.className = "download-button";
+    link.href = url;
+    link.download = fileData.name;
+    link.textContent = "Download";
+    row.append(details, link);
+    els.receivedFiles.appendChild(row);
+    els.receivedArea.classList.remove("hidden");
+    receivedCount++;
+    setProgress("receive", 100, `${fileData.name} received. ${receivedCount} file(s) ready.`);
+    setStatus("File received. Save it using the Download button.", "connected");
+  }
+
+  function peerErrorMessage(error) {
+    const messages = {
+      "peer-unavailable": "No sender was found for that code. Check the code and try again.",
+      "network": "Could not reach the signaling service. Check your internet connection.",
+      "server-error": "The free connection service is temporarily unavailable. Try again later.",
+      "unavailable-id": "Could not create a unique code. Please try again."
+    };
+    return messages[error?.type] || error?.message || "Connection error. Please try again.";
+  }
+
+  window.addEventListener("beforeunload", () => closePeer());
+})();
