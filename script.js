@@ -1,416 +1,278 @@
-/* My Workspace - browser-to-browser file transfer
-   Uses PeerJS for WebRTC signaling and data connections.
-   File data is sent through the WebRTC data channel, not stored on GitHub.
-*/
-(() => {
-  "use strict";
+const fileInput = document.getElementById("fileInput");
+const createCodeBtn = document.getElementById("createCodeBtn");
+const senderPanel = document.getElementById("senderPanel");
+const connectionCode = document.getElementById("connectionCode");
+const senderStatus = document.getElementById("senderStatus");
+const codeInput = document.getElementById("codeInput");
+const connectBtn = document.getElementById("connectBtn");
+const receiverStatus = document.getElementById("receiverStatus");
+const downloadLink = document.getElementById("downloadLink");
+const progressBar = document.getElementById("progressBar");
+const transferPercent = document.getElementById("transferPercent");
+const transferStatus = document.getElementById("transferStatus");
 
-  const CHUNK_SIZE = 16 * 1024;
-  const MAX_BUFFERED = 512 * 1024;
-  const $ = (id) => document.getElementById(id);
+let senderPeer = null;
+let receiverPeer = null;
+let activeConnection = null;
+let selectedFiles = [];
+let receivedParts = [];
+let expectedSize = 0;
+let receivedSize = 0;
+let receivedFileName = "Dipto_Workspace_Shared_Files.zip";
+let transferBusy = false;
 
-  const els = {
-    statusDot: $("statusDot"), statusText: $("statusText"),
-    fileInput: $("fileInput"), dropZone: $("dropZone"), selectedFiles: $("selectedFiles"),
-    createBtn: $("createBtn"), shareArea: $("shareArea"), shareCode: $("shareCode"),
-    copyCodeBtn: $("copyCodeBtn"), sendBtn: $("sendBtn"),
-    sendProgressWrap: $("sendProgressWrap"), sendProgressLabel: $("sendProgressLabel"),
-    sendPercent: $("sendPercent"), sendProgressBar: $("sendProgressBar"), qrCode: $("qrCode"),
-    codeInput: $("codeInput"), connectBtn: $("connectBtn"),
-    scanQrBtn: $("scanQrBtn"), stopScanBtn: $("stopScanBtn"), qrReaderWrap: $("qrReaderWrap"),
-    receiveProgressWrap: $("receiveProgressWrap"), receiveProgressLabel: $("receiveProgressLabel"),
-    receivePercent: $("receivePercent"), receiveProgressBar: $("receiveProgressBar"),
-    receivedArea: $("receivedArea"), receivedFiles: $("receivedFiles")
-  };
+fileInput.addEventListener("change", () => {
+  selectedFiles = Array.from(fileInput.files || []);
+  senderStatus.textContent = selectedFiles.length
+    ? `${selectedFiles.length} file(s) selected. Generate a code when ready.`
+    : "No files selected.";
+  senderPanel.hidden = !senderPeer;
+});
 
-  let peer = null;
-  let connection = null;
-  let selectedFiles = [];
-  let incoming = null;
-  let receivedCount = 0;
-  let transferBusy = false;
-  let qrScanner = null;
+codeInput.addEventListener("input", () => {
+  codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 6);
+});
 
-  $("year").textContent = new Date().getFullYear();
+function setProgress(percent, message) {
+  const safePercent = Math.max(0, Math.min(100, Math.round(percent)));
+  progressBar.style.width = `${safePercent}%`;
+  transferPercent.textContent = `${safePercent}%`;
+  transferStatus.textContent = message;
+}
 
-  function setStatus(message, state = "ready") {
-    els.statusText.textContent = message;
-    els.statusDot.className = `status-dot ${state}`;
+function makeCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function closePeer(peer) {
+  if (peer && !peer.destroyed) peer.destroy();
+}
+
+function resetSender() {
+  closePeer(senderPeer);
+  senderPeer = null;
+  activeConnection = null;
+  senderPanel.hidden = true;
+  connectionCode.textContent = "------";
+}
+
+createCodeBtn.addEventListener("click", async () => {
+  if (!window.Peer || !window.JSZip) {
+    senderStatus.textContent = "A required library did not load. Refresh the page and try again.";
+    senderPanel.hidden = false;
+    return;
+  }
+  if (!selectedFiles.length) {
+    senderPanel.hidden = false;
+    senderStatus.textContent = "Please choose at least one file or folder first.";
+    return;
   }
 
-  function setProgress(kind, percent, label) {
-    const sending = kind === "send";
-    const wrap = sending ? els.sendProgressWrap : els.receiveProgressWrap;
-    const bar = sending ? els.sendProgressBar : els.receiveProgressBar;
-    const pct = sending ? els.sendPercent : els.receivePercent;
-    const caption = sending ? els.sendProgressLabel : els.receiveProgressLabel;
-    wrap.classList.remove("hidden");
-    bar.style.width = `${Math.max(0, Math.min(100, percent))}%`;
-    pct.textContent = `${Math.round(percent)}%`;
-    caption.textContent = label;
-  }
+  resetSender();
+  senderPanel.hidden = false;
+  createCodeBtn.disabled = true;
+  senderStatus.textContent = "Creating a secure connection code…";
 
-  function formatBytes(bytes) {
-    if (!Number.isFinite(bytes)) return "";
-    if (bytes < 1024) return `${bytes} B`;
-    const units = ["KB", "MB", "GB", "TB"];
-    let value = bytes / 1024;
-    let index = 0;
-    while (value >= 1024 && index < units.length - 1) {
-      value /= 1024;
-      index++;
-    }
-    return `${value.toFixed(value >= 10 ? 1 : 2)} ${units[index]}`;
-  }
-
-  function safeName(name) {
-    return String(name || "download").replace(/[\\/]/g, "_");
-  }
-
-  function renderSelectedFiles() {
-    if (!selectedFiles.length) {
-      els.selectedFiles.textContent = "No files selected yet.";
-      els.selectedFiles.classList.add("empty-list");
+  // A prefix separates this app's short codes from other PeerJS IDs.
+  let attempts = 0;
+  const openPeer = () => {
+    if (attempts++ > 12) {
+      createCodeBtn.disabled = false;
+      senderStatus.textContent = "Could not create a code. Please try again.";
       return;
     }
-    els.selectedFiles.classList.remove("empty-list");
-    els.selectedFiles.innerHTML = selectedFiles.map((file, index) =>
-      `<div class="file-row"><span class="file-name" title="${escapeHTML(file.name)}">${escapeHTML(file.name)}</span><span>${formatBytes(file.size)}</span><button class="remove-file" data-index="${index}" aria-label="Remove ${escapeHTML(file.name)}">×</button></div>`
-    ).join("");
-    els.selectedFiles.querySelectorAll(".remove-file").forEach((button) => {
-      button.addEventListener("click", () => {
-        selectedFiles.splice(Number(button.dataset.index), 1);
-        renderSelectedFiles();
-      });
+    const code = makeCode();
+    const peer = new Peer(`dipto-workspace-${code}`);
+    senderPeer = peer;
+
+    peer.on("open", () => {
+      connectionCode.textContent = code;
+      senderStatus.textContent = "Waiting for the receiving device to connect…";
+      createCodeBtn.disabled = false;
     });
-  }
 
-  function escapeHTML(value) {
-    return String(value).replace(/[&<>"']/g, (char) => ({
-      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-    })[char]);
-  }
-
-  function closePeer() {
-    if (connection) {
-      try { connection.close(); } catch (_) {}
-      connection = null;
-    }
-    if (peer) {
-      try { peer.destroy(); } catch (_) {}
-      peer = null;
-    }
-  }
-
-  function createPeer() {
-    if (typeof Peer === "undefined") {
-      throw new Error("The connection library could not load. Check your internet connection and reload this page.");
-    }
-    // PeerJS's public cloud broker is used only for exchanging connection details.
-    // WebRTC attempts a direct encrypted peer-to-peer connection using STUN.
-    return new Peer(undefined, { debug: 1 });
-  }
-
-  els.fileInput.addEventListener("change", (event) => {
-    selectedFiles = Array.from(event.target.files || []);
-    renderSelectedFiles();
-  });
-
-  ["dragenter", "dragover"].forEach((eventName) => {
-    els.dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      els.dropZone.classList.add("drag-over");
-    });
-  });
-  ["dragleave", "drop"].forEach((eventName) => {
-    els.dropZone.addEventListener(eventName, (event) => {
-      event.preventDefault();
-      els.dropZone.classList.remove("drag-over");
-    });
-  });
-  els.dropZone.addEventListener("drop", (event) => {
-    const files = Array.from(event.dataTransfer?.files || []);
-    if (files.length) {
-      selectedFiles = files;
-      renderSelectedFiles();
-    }
-  });
-
-  els.createBtn.addEventListener("click", async () => {
-    if (!selectedFiles.length) {
-      setStatus("Choose at least one file before creating a code.", "error");
-      return;
-    }
-    closePeer();
-    els.createBtn.disabled = true;
-    setStatus("Creating a secure connection code…", "working");
-    try {
-      peer = createPeer();
-      peer.on("open", (id) => {
-        els.shareCode.textContent = id;
-        els.qrCode.innerHTML = "";
-        if (typeof QRCode !== "undefined") {
-          new QRCode(els.qrCode, { text: id, width: 176, height: 176, correctLevel: QRCode.CorrectLevel.M });
-        } else { els.qrCode.textContent = "QR library unavailable"; }
-        els.shareArea.classList.remove("hidden");
-        els.sendBtn.classList.add("hidden");
-        els.sendProgressWrap.classList.add("hidden");
-        els.createBtn.disabled = false;
-        setStatus("Code created. Waiting for the receiving device.", "ready");
-      });
-      peer.on("connection", (conn) => {
-        if (connection && connection.open) {
-          conn.close();
-          return;
+    peer.on("connection", (connection) => {
+      if (activeConnection) {
+        connection.close();
+        return;
+      }
+      activeConnection = connection;
+      senderStatus.textContent = "Device connected. Preparing your files…";
+      connection.on("open", () => sendSelectedFiles(connection));
+      connection.on("close", () => {
+        if (transferBusy) {
+          senderStatus.textContent = "Connection closed before the transfer completed.";
+          setProgress(0, "Transfer interrupted.");
+          transferBusy = false;
         }
-        connection = conn;
-        prepareConnection(conn, "sender");
       });
-      peer.on("error", (error) => {
-        els.createBtn.disabled = false;
-        setStatus(peerErrorMessage(error), "error");
+      connection.on("error", (error) => {
+        senderStatus.textContent = `Connection error: ${error.message || "Please retry."}`;
       });
-      peer.on("disconnected", () => setStatus("Signaling connection interrupted. Reconnecting…", "working"));
-    } catch (error) {
-      els.createBtn.disabled = false;
-      setStatus(error.message || "Could not create a transfer code.", "error");
-    }
-  });
+    });
 
-  els.copyCodeBtn.addEventListener("click", async () => {
-    const code = els.shareCode.textContent.trim();
-    try {
-      await navigator.clipboard.writeText(code);
-      els.copyCodeBtn.textContent = "Copied!";
-      setTimeout(() => { els.copyCodeBtn.textContent = "Copy"; }, 1600);
-    } catch (_) {
-      setStatus("Copy was blocked by the browser. Select and copy the code manually.", "error");
-    }
-  });
-
-
-  async function startQrScanner() {
-    if (typeof Html5Qrcode === "undefined") {
-      setStatus("QR scanner library could not load. Enter the code manually.", "error");
-      return;
-    }
-    els.qrReaderWrap.classList.remove("hidden");
-    els.scanQrBtn.disabled = true;
-    try {
-      qrScanner = new Html5Qrcode("qrReader");
-      await qrScanner.start(
-        { facingMode: "environment" },
-        { fps: 10, qrbox: { width: 220, height: 220 } },
-        async (decodedText) => {
-          els.codeInput.value = decodedText.trim();
-          await stopQrScanner();
-          setStatus("QR code scanned. Connecting…", "working");
-          els.connectBtn.click();
-        },
-        () => {}
-      );
-      setStatus("Camera active. Point it at the sender's QR code.", "working");
-    } catch (_) {
-      await stopQrScanner();
-      setStatus("Could not start camera. Allow camera access or enter the code manually.", "error");
-    }
-  }
-
-  async function stopQrScanner() {
-    if (qrScanner) {
-      try {
-        if (qrScanner.isScanning) await qrScanner.stop();
-        await qrScanner.clear();
-      } catch (_) {}
-      qrScanner = null;
-    }
-    els.qrReaderWrap.classList.add("hidden");
-    els.scanQrBtn.disabled = false;
-  }
-
-  els.scanQrBtn.addEventListener("click", startQrScanner);
-  els.stopScanBtn.addEventListener("click", stopQrScanner);
-
-  els.connectBtn.addEventListener("click", () => {
-    const code = els.codeInput.value.trim();
-    if (!code) {
-      setStatus("Enter the sender's transfer code.", "error");
-      return;
-    }
-    closePeer();
-    els.connectBtn.disabled = true;
-    setStatus("Connecting to sender…", "working");
-    try {
-      peer = createPeer();
-      peer.on("open", () => {
-        connection = peer.connect(code, { reliable: true, serialization: "binary" });
-        prepareConnection(connection, "receiver");
-      });
-      peer.on("error", (error) => {
-        els.connectBtn.disabled = false;
-        setStatus(peerErrorMessage(error), "error");
-      });
-    } catch (error) {
-      els.connectBtn.disabled = false;
-      setStatus(error.message || "Could not connect.", "error");
-    }
-  });
-
-  function prepareConnection(conn, role) {
-    conn.on("open", () => {
-      els.connectBtn.disabled = false;
-      setStatus("Devices connected. Ready to transfer.", "connected");
-      if (role === "sender") {
-        els.sendBtn.classList.remove("hidden");
-        els.sendProgressWrap.classList.remove("hidden");
-        setProgress("send", 0, "Receiver connected. Ready to send.");
+    peer.on("error", (error) => {
+      if (error.type === "unavailable-id") {
+        closePeer(peer);
+        if (senderPeer === peer) senderPeer = null;
+        openPeer();
       } else {
-        els.receiveProgressWrap.classList.remove("hidden");
-        setProgress("receive", 0, "Connected. Waiting for sender to start…");
+        createCodeBtn.disabled = false;
+        senderStatus.textContent = `Connection service error: ${error.message || error.type}`;
       }
     });
+  };
+  openPeer();
+});
 
-    conn.on("data", (data) => {
-      if (role === "receiver") handleIncomingData(data);
+async function sendSelectedFiles(connection) {
+  if (transferBusy) return;
+  transferBusy = true;
+  try {
+    const zip = new JSZip();
+    selectedFiles.forEach((file) => {
+      const relativePath = file.webkitRelativePath || file.name;
+      zip.file(relativePath, file);
     });
 
-    conn.on("close", () => {
-      transferBusy = false;
-      els.connectBtn.disabled = false;
-      els.sendBtn.disabled = false;
-      setStatus("Connection closed. Create or enter a code to connect again.", "ready");
+    senderStatus.textContent = "Compressing selected files…";
+    const zipBlob = await zip.generateAsync(
+      { type: "blob", compression: "DEFLATE", compressionOptions: { level: 4 } },
+      (metadata) => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
+    );
+
+    const arrayBuffer = await zipBlob.arrayBuffer();
+    const chunkSize = 48 * 1024;
+    const totalChunks = Math.ceil(arrayBuffer.byteLength / chunkSize);
+
+    connection.send({
+      type: "file-meta",
+      name: "Dipto_Workspace_Shared_Files.zip",
+      size: arrayBuffer.byteLength,
+      totalChunks
     });
 
-    conn.on("error", () => {
-      transferBusy = false;
-      els.connectBtn.disabled = false;
-      els.sendBtn.disabled = false;
-      setStatus("The connection encountered an error. Please reconnect and try again.", "error");
-    });
+    senderStatus.textContent = "Sending files…";
+    for (let index = 0; index < totalChunks; index++) {
+      // Avoid building up a large browser data-channel buffer.
+      while (connection.dataChannel && connection.dataChannel.bufferedAmount > 512 * 1024) {
+        await new Promise(resolve => setTimeout(resolve, 40));
+      }
+      const start = index * chunkSize;
+      const chunk = arrayBuffer.slice(start, Math.min(start + chunkSize, arrayBuffer.byteLength));
+      connection.send(chunk);
+      const percent = 15 + ((index + 1) / totalChunks) * 85;
+      setProgress(percent, `Sending ZIP package: ${Math.round(percent)}%`);
+    }
+
+    connection.send({ type: "file-done" });
+    senderStatus.textContent = "Transfer sent successfully. The receiving device can now download the ZIP.";
+    setProgress(100, "Transfer completed.");
+  } catch (error) {
+    senderStatus.textContent = `Could not send files: ${error.message}`;
+    setProgress(0, "Transfer failed.");
+  } finally {
+    transferBusy = false;
+  }
+}
+
+connectBtn.addEventListener("click", () => {
+  const code = codeInput.value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    receiverStatus.textContent = "Please enter a valid 6-digit code.";
+    return;
+  }
+  if (!window.Peer) {
+    receiverStatus.textContent = "Connection library did not load. Refresh the page and try again.";
+    return;
   }
 
-  els.sendBtn.addEventListener("click", async () => {
-    if (!connection?.open || transferBusy || !selectedFiles.length) return;
-    transferBusy = true;
-    els.sendBtn.disabled = true;
-    try {
-      const totalBytes = selectedFiles.reduce((sum, file) => sum + file.size, 0);
-      let sentBytes = 0;
-      for (let fileIndex = 0; fileIndex < selectedFiles.length; fileIndex++) {
-        const file = selectedFiles[fileIndex];
-        connection.send({
-          type: "file-start",
-          name: file.name,
-          size: file.size,
-          mime: file.type || "application/octet-stream",
-          index: fileIndex + 1,
-          total: selectedFiles.length
-        });
+  closePeer(receiverPeer);
+  receiverPeer = new Peer();
+  connectBtn.disabled = true;
+  downloadLink.hidden = true;
+  receivedParts = [];
+  receivedSize = 0;
+  expectedSize = 0;
+  receiverStatus.textContent = "Connecting to the sending device…";
+  setProgress(0, "Connecting…");
 
-        for (let offset = 0; offset < file.size; offset += CHUNK_SIZE) {
-          const buffer = await file.slice(offset, Math.min(offset + CHUNK_SIZE, file.size)).arrayBuffer();
-          await waitForBufferSpace(connection);
-          if (!connection.open) throw new Error("The receiving device disconnected.");
-          connection.send(buffer);
-          sentBytes += buffer.byteLength;
-          const percent = totalBytes ? (sentBytes / totalBytes) * 100 : 100;
-          setProgress("send", percent, `Sending ${file.name} (${formatBytes(sentBytes)} of ${formatBytes(totalBytes)})`);
-        }
-        connection.send({ type: "file-end" });
+  receiverPeer.on("open", () => {
+    const connection = receiverPeer.connect(`dipto-workspace-${code}`, {
+      reliable: true
+    });
+    activeConnection = connection;
+
+    connection.on("open", () => {
+      receiverStatus.textContent = "Connected. Waiting for files…";
+    });
+
+    connection.on("data", handleIncomingData);
+
+    connection.on("close", () => {
+      if (!downloadLink.href) {
+        receiverStatus.textContent = "The connection closed. Check the sender and try again.";
+        connectBtn.disabled = false;
       }
-      setProgress("send", 100, "All files sent successfully.");
-      setStatus("Transfer completed successfully.", "connected");
-    } catch (error) {
-      setStatus(error.message || "File transfer failed.", "error");
-    } finally {
-      transferBusy = false;
-      els.sendBtn.disabled = false;
-    }
+    });
+
+    connection.on("error", (error) => {
+      receiverStatus.textContent = `Connection error: ${error.message || "Please check the code."}`;
+      connectBtn.disabled = false;
+    });
   });
 
-  function waitForBufferSpace(conn) {
-    return new Promise((resolve, reject) => {
-      const started = Date.now();
-      const check = () => {
-        if (!conn.open) return reject(new Error("Connection closed during transfer."));
-        const buffered = conn.dataChannel?.bufferedAmount || 0;
-        if (buffered < MAX_BUFFERED) return resolve();
-        if (Date.now() - started > 120000) return reject(new Error("Transfer timed out while waiting for the network."));
-        setTimeout(check, 30);
-      };
-      check();
-    });
-  }
+  receiverPeer.on("error", (error) => {
+    receiverStatus.textContent = error.type === "peer-unavailable"
+      ? "Could not find that code. Check the code and make sure the sender is waiting."
+      : `Connection service error: ${error.message || error.type}`;
+    connectBtn.disabled = false;
+  });
+});
 
-  function handleIncomingData(data) {
-    if (data && typeof data === "object" && !(data instanceof ArrayBuffer) && !(data instanceof Blob)) {
-      if (data.type === "file-start") {
-        incoming = {
-          name: safeName(data.name),
-          size: Number(data.size) || 0,
-          mime: data.mime || "application/octet-stream",
-          chunks: [],
-          received: 0
-        };
-        setProgress("receive", 0, `Receiving ${incoming.name}…`);
-        return;
-      }
-      if (data.type === "file-end" && incoming) {
-        finishIncomingFile();
-        return;
-      }
-    }
-
-    if (!incoming) return;
-    if (data instanceof ArrayBuffer) {
-      incoming.chunks.push(data);
-      incoming.received += data.byteLength;
-    } else if (data instanceof Blob) {
-      incoming.chunks.push(data);
-      incoming.received += data.size;
-    } else {
+function handleIncomingData(data) {
+  if (data && typeof data === "object" && !(data instanceof ArrayBuffer) && !(data instanceof Uint8Array)) {
+    if (data.type === "file-meta") {
+      expectedSize = Number(data.size) || 0;
+      receivedFileName = data.name || "Dipto_Workspace_Shared_Files.zip";
+      receivedParts = [];
+      receivedSize = 0;
+      receiverStatus.textContent = "Receiving files…";
+      setProgress(0, "Receiving ZIP package…");
       return;
     }
-    const percent = incoming.size ? (incoming.received / incoming.size) * 100 : 100;
-    setProgress("receive", percent, `Receiving ${incoming.name} (${formatBytes(incoming.received)} of ${formatBytes(incoming.size)})`);
+    if (data.type === "file-done") {
+      const blob = new Blob(receivedParts, { type: "application/zip" });
+      if (expectedSize && blob.size !== expectedSize) {
+        receiverStatus.textContent = "Transfer appears incomplete. Please ask the sender to retry.";
+        connectBtn.disabled = false;
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      downloadLink.href = url;
+      downloadLink.download = receivedFileName;
+      downloadLink.hidden = false;
+      receiverStatus.textContent = "Files received successfully. Click the download button.";
+      setProgress(100, "Transfer completed.");
+      connectBtn.disabled = false;
+      closePeer(receiverPeer);
+      return;
+    }
   }
 
-  function finishIncomingFile() {
-    const fileData = incoming;
-    incoming = null;
-    const blob = new Blob(fileData.chunks, { type: fileData.mime });
-    const url = URL.createObjectURL(blob);
-    const row = document.createElement("div");
-    row.className = "received-file";
-    const details = document.createElement("div");
-    details.className = "received-details";
-    const name = document.createElement("strong");
-    name.textContent = fileData.name;
-    const size = document.createElement("span");
-    size.textContent = formatBytes(blob.size);
-    details.append(name, size);
-    const link = document.createElement("a");
-    link.className = "download-button";
-    link.href = url;
-    link.download = fileData.name;
-    link.textContent = "Download";
-    row.append(details, link);
-    els.receivedFiles.appendChild(row);
-    els.receivedArea.classList.remove("hidden");
-    receivedCount++;
-    setProgress("receive", 100, `${fileData.name} received. ${receivedCount} file(s) ready.`);
-    setStatus("File received. Save it using the Download button.", "connected");
+  let part;
+  if (data instanceof ArrayBuffer) {
+    part = data;
+  } else if (data instanceof Uint8Array) {
+    part = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+  } else if (data instanceof Blob) {
+    part = data;
+  } else {
+    return;
   }
 
-  function peerErrorMessage(error) {
-    const messages = {
-      "peer-unavailable": "No sender was found for that code. Check the code and try again.",
-      "network": "Could not reach the signaling service. Check your internet connection.",
-      "server-error": "The free connection service is temporarily unavailable. Try again later.",
-      "unavailable-id": "Could not create a unique code. Please try again."
-    };
-    return messages[error?.type] || error?.message || "Connection error. Please try again.";
-  }
-
-  window.addEventListener("beforeunload", () => { closePeer(); if (qrScanner?.isScanning) qrScanner.stop().catch(() => {}); });
-})();
+  receivedParts.push(part);
+  receivedSize += part.byteLength ?? part.size ?? 0;
+  const percent = expectedSize ? (receivedSize / expectedSize) * 100 : 0;
+  setProgress(percent, `Receiving ZIP package: ${Math.round(percent)}%`);
+}

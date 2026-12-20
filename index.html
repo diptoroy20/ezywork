@@ -3,93 +3,82 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101827">
-  <title>My Workspace | File Transfer</title>
+  <meta name="theme-color" content="#123b55">
+  <title>Dipto's Workspace | File Sharing</title>
   <link rel="stylesheet" href="style.css">
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <script src="script.js" defer></script>
 </head>
 <body>
-  <main class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="My Workspace home">
-        <span class="brand-mark">MW</span>
-        <span>My Workspace</span>
-      </a>
-      <span class="secure-label"><span class="secure-dot"></span> Peer-to-peer transfer</span>
-    </header>
+  <header class="site-header">
+    <a class="brand" href="#home">Dipto's Workspace</a>
+    <span class="header-label">PRIVATE FILE TRANSFER</span>
+  </header>
 
+  <main id="home">
     <section class="hero">
-      <div class="eyebrow">SIMPLE • PRIVATE • FAST</div>
-      <h1>Send files.<br><span>Not through the cloud.</span></h1>
-      <p>Connect two devices with a one-time code and transfer files directly in your browser.</p>
+      <span class="eyebrow">SIMPLE • DIRECT • PRIVATE</span>
+      <h1>Share files between<br><span>your devices.</span></h1>
+      <p>Connect with a 6-digit code and transfer files directly between devices.</p>
     </section>
 
-    <section class="connection-status" aria-live="polite">
-      <span id="statusDot" class="status-dot"></span>
-      <span id="statusText">Ready to connect</span>
-    </section>
-
-    <section class="transfer-grid">
-      <article class="panel">
-        <div class="panel-icon send-icon">↑</div>
+    <section class="share-layout" aria-label="File sharing">
+      <article class="share-card">
+        <div class="card-icon" aria-hidden="true">↗</div>
         <h2>Send files</h2>
-        <p class="panel-copy">Create a transfer code, then share it with the receiving device.</p>
+        <p class="card-description">Create a one-time connection code for the device receiving your files.</p>
 
-        <label class="drop-zone" id="dropZone" for="fileInput">
-          <span class="upload-symbol">＋</span>
-          <strong>Choose files or drop them here</strong>
-          <span>Any file type • Multiple files supported</span>
-          <input id="fileInput" type="file" multiple>
-        </label>
-        <div id="selectedFiles" class="file-list empty-list">No files selected yet.</div>
+        <label class="field-label" for="fileInput">Choose files or a folder</label>
+        <input id="fileInput" type="file" multiple webkitdirectory>
+        <p class="hint">You can select multiple files, or choose a folder. The selection will be packaged into one ZIP file.</p>
 
-        <button id="createBtn" class="button button-primary" type="button">Create transfer code</button>
+        <button id="createCodeBtn" class="primary-button" type="button">Generate 6-digit code</button>
 
-        <div id="shareArea" class="share-area hidden">
-          <div class="share-heading">Your connection code</div>
-          <div class="code-row">
-            <code id="shareCode">—</code>
-            <button id="copyCodeBtn" class="button button-copy" type="button">Copy</button>
-          </div>
-          <div class="qr-connection"><div id="qrCode" class="qr-code" aria-label="QR code for this transfer"></div><p>Scan this QR code on the receiving device to connect automatically.</p></div><p class="hint">Keep this code private. Only share it with the device you want to connect.</p>
-          <div class="progress-wrap hidden" id="sendProgressWrap">
-            <div class="progress-caption"><span id="sendProgressLabel">Waiting for receiver…</span><span id="sendPercent">0%</span></div>
-            <div class="progress-track"><div id="sendProgressBar" class="progress-bar"></div></div>
-          </div>
-          <button id="sendBtn" class="button button-primary hidden" type="button">Start sending</button>
+        <div id="senderPanel" class="code-panel" hidden>
+          <p class="code-caption">Your connection code</p>
+          <div id="connectionCode" class="connection-code" aria-live="polite">------</div>
+          <p class="hint">Enter this code on the receiving device. Keep this page open.</p>
+          <div id="senderStatus" class="status" role="status">Waiting for the other device…</div>
         </div>
       </article>
 
-      <article class="panel">
-        <div class="panel-icon receive-icon">↓</div>
+      <article class="share-card">
+        <div class="card-icon receive-icon" aria-hidden="true">↓</div>
         <h2>Receive files</h2>
-        <p class="panel-copy">Enter the code shown on the sending device to connect.</p>
+        <p class="card-description">Enter the 6-digit code shown on the sending device.</p>
 
-        <label class="field-label" for="codeInput">Transfer code</label>
-        <input id="codeInput" class="code-input" type="text" placeholder="Paste the sender's code" autocomplete="off" spellcheck="false">
-        <button id="scanQrBtn" class="button button-scan" type="button">Scan QR code with camera</button><div id="qrReaderWrap" class="qr-reader-wrap hidden"><div id="qrReader"></div><button id="stopScanBtn" class="button button-stop" type="button">Stop camera</button></div><button id="connectBtn" class="button button-dark" type="button">Connect to sender</button>
+        <label class="field-label" for="codeInput">6-digit connection code</label>
+        <input id="codeInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6-digit connection code">
 
-        <div id="receiveProgressWrap" class="progress-wrap hidden">
-          <div class="progress-caption"><span id="receiveProgressLabel">Waiting for files…</span><span id="receivePercent">0%</span></div>
-          <div class="progress-track"><div id="receiveProgressBar" class="progress-bar"></div></div>
-        </div>
-        <div id="receivedArea" class="received-area hidden">
-          <div class="share-heading">Received files</div>
-          <div id="receivedFiles" class="file-list"></div>
-        </div>
+        <button id="connectBtn" class="primary-button" type="button">Connect to device</button>
+
+        <div id="receiverStatus" class="status" role="status" aria-live="polite">Ready to connect.</div>
+        <a id="downloadLink" class="download-button" hidden>Download received ZIP</a>
       </article>
     </section>
 
-    <section class="notice">
-      <strong>How it works</strong>
-      <p>Files are sent directly between browsers using WebRTC. A connection service helps the devices find each other; the file contents are not uploaded to GitHub. Both devices must keep this page open until the transfer finishes.</p>
-      <p><strong>Network note:</strong> Direct connections may not work on every office, school, mobile or restricted network. This free version uses public signaling/STUN services and does not include a guaranteed TURN relay. Very large transfers also depend on available device memory and browser limits.</p>
+    <section class="transfer-section" aria-live="polite">
+      <div class="transfer-heading">
+        <h2>Transfer activity</h2>
+        <span id="transferPercent">0%</span>
+      </div>
+      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+      <p id="transferStatus" class="transfer-status">No active transfer.</p>
     </section>
 
-    <footer>© <span id="year"></span> My Workspace <span>•</span> File Transfer</footer>
+    <section class="info-panel">
+      <h2>How it works</h2>
+      <div class="info-grid">
+        <div><strong>1. Generate</strong><p>Create a 6-digit code on the sending device.</p></div>
+        <div><strong>2. Connect</strong><p>Enter that code on the receiving device.</p></div>
+        <div><strong>3. Transfer</strong><p>Send the ZIP package directly between devices.</p></div>
+      </div>
+      <p class="privacy-note">File contents are transferred peer-to-peer using WebRTC. A small online signaling service is used to connect the devices; both devices need internet access for connection setup. Keep the sender page open until the transfer finishes.</p>
+    </section>
   </main>
+
+  <footer>© 2026 Dipto's Workspace. All rights reserved.</footer>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <script src="script.js"></script>
 </body>
 </html>
