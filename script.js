@@ -1,4 +1,5 @@
 const fileInput = document.getElementById("fileInput");
+const folderInput = document.getElementById("folderInput");
 const createCodeBtn = document.getElementById("createCodeBtn");
 const senderPanel = document.getElementById("senderPanel");
 const connectionCode = document.getElementById("connectionCode");
@@ -21,12 +22,27 @@ let receivedSize = 0;
 let receivedFileName = "Dipto_Workspace_Shared_Files.zip";
 let transferBusy = false;
 
-fileInput.addEventListener("change", () => {
-  selectedFiles = Array.from(fileInput.files || []);
+function updateSelectedFiles() {
+  // Use the latest non-empty picker selection. No file-type filtering is applied.
+  const fileSelection = Array.from(fileInput.files || []);
+  const folderSelection = Array.from(folderInput.files || []);
+  selectedFiles = folderSelection.length ? folderSelection : fileSelection;
+
   senderStatus.textContent = selectedFiles.length
-    ? `${selectedFiles.length} file(s) selected. Generate a code when ready.`
+    ? `${selectedFiles.length} item(s) selected. Generate a code when ready.`
     : "No files selected.";
   senderPanel.hidden = !senderPeer;
+}
+
+fileInput.addEventListener("change", () => {
+  // Clear the other picker so the selected source is unambiguous.
+  if (fileInput.files.length) folderInput.value = "";
+  updateSelectedFiles();
+});
+
+folderInput.addEventListener("change", () => {
+  if (folderInput.files.length) fileInput.value = "";
+  updateSelectedFiles();
 });
 
 codeInput.addEventListener("input", () => {

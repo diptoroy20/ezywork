@@ -26,9 +26,11 @@
         <h2>Send files</h2>
         <p class="card-description">Create a one-time connection code for the device receiving your files.</p>
 
-        <label class="field-label" for="fileInput">Choose files or a folder</label>
-        <input id="fileInput" type="file" multiple webkitdirectory>
-        <p class="hint">You can select multiple files, or choose a folder. The selection will be packaged into one ZIP file.</p>
+        <label class="field-label" for="fileInput">Choose one or more files</label>
+        <input id="fileInput" type="file" multiple>
+        <label class="field-label folder-label" for="folderInput">Or choose a folder</label>
+        <input id="folderInput" type="file" multiple webkitdirectory directory>
+        <p class="hint">All file formats are accepted. You can select multiple files or a folder. The original file contents and extensions are preserved inside the ZIP package.</p>
 
         <button id="createCodeBtn" class="primary-button" type="button">Generate 6-digit code</button>
 
