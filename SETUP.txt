@@ -1,0 +1,21 @@
+DIPTO'S WORKSPACE - METERED TURN UPDATE
+
+1. Open script.js in a text editor.
+2. Find:
+   const METERED_CREDENTIAL_API_KEY = "PASTE_NEW_CREDENTIAL_API_KEY_HERE";
+3. Replace only the placeholder with the NEW credential-specific API key from:
+   Metered > TURN Server > Credentials > Get credential > Show API Key.
+4. Do NOT use the account Secret Key. The credential-specific API key is scoped
+   to this TURN credential and Metered documents it as browser-safe.
+5. Save script.js, then upload index.html, script.js and style.css to the root
+   of your GitHub Pages repository, replacing the old files.
+6. Wait for GitHub Pages to deploy. Open the HTTPS site on both devices.
+7. Generate a new code on the sender and enter it on the receiver.
+
+IMPORTANT:
+- Revoke the TURN credential shared earlier; use a newly generated credential
+  and its matching API key.
+- A newly created TURN credential may take up to 2 minutes to propagate.
+- TURN relay usage is metered against your plan quota.
+- This update has not been verified in a live two-network browser test.
+- Selected files/folders are packaged into one ZIP before transfer.

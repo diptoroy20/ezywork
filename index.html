@@ -12,73 +12,57 @@
     <a class="brand" href="#home">Dipto's Workspace</a>
     <span class="header-label">PRIVATE FILE TRANSFER</span>
   </header>
-
   <main id="home">
     <section class="hero">
       <span class="eyebrow">SIMPLE • DIRECT • PRIVATE</span>
       <h1>Share files between<br><span>your devices.</span></h1>
-      <p>Connect with a 6-digit code and transfer files directly between devices.</p>
+      <p>Connect with a 6-digit code and transfer files between devices on different networks.</p>
     </section>
-
     <section class="share-layout" aria-label="File sharing">
       <article class="share-card">
         <div class="card-icon" aria-hidden="true">↗</div>
         <h2>Send files</h2>
         <p class="card-description">Create a one-time connection code for the device receiving your files.</p>
-
         <label class="field-label" for="fileInput">Choose one or more files</label>
         <input id="fileInput" type="file" multiple>
-        <label class="field-label folder-label" for="folderInput">Or choose a folder</label>
+        <label class="field-label" for="folderInput">Or choose a folder</label>
         <input id="folderInput" type="file" multiple webkitdirectory directory>
-        <p class="hint">All file formats are accepted. You can select multiple files or a folder. The original file contents and extensions are preserved inside the ZIP package.</p>
-
+        <p class="hint">All file formats are accepted. You can select multiple files or a folder. Files are packaged into one ZIP file.</p>
         <button id="createCodeBtn" class="primary-button" type="button">Generate 6-digit code</button>
-
         <div id="senderPanel" class="code-panel" hidden>
           <p class="code-caption">Your connection code</p>
           <div id="connectionCode" class="connection-code" aria-live="polite">------</div>
           <p class="hint">Enter this code on the receiving device. Keep this page open.</p>
-          <div id="senderStatus" class="status" role="status">Waiting for the other device…</div>
+          <div id="senderStatus" class="status" role="status">Preparing…</div>
         </div>
       </article>
-
       <article class="share-card">
         <div class="card-icon receive-icon" aria-hidden="true">↓</div>
         <h2>Receive files</h2>
         <p class="card-description">Enter the 6-digit code shown on the sending device.</p>
-
         <label class="field-label" for="codeInput">6-digit connection code</label>
         <input id="codeInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6-digit connection code">
-
         <button id="connectBtn" class="primary-button" type="button">Connect to device</button>
-
         <div id="receiverStatus" class="status" role="status" aria-live="polite">Ready to connect.</div>
         <a id="downloadLink" class="download-button" hidden>Download received ZIP</a>
       </article>
     </section>
-
     <section class="transfer-section" aria-live="polite">
-      <div class="transfer-heading">
-        <h2>Transfer activity</h2>
-        <span id="transferPercent">0%</span>
-      </div>
+      <div class="transfer-heading"><h2>Transfer activity</h2><span id="transferPercent">0%</span></div>
       <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
       <p id="transferStatus" class="transfer-status">No active transfer.</p>
     </section>
-
     <section class="info-panel">
       <h2>How it works</h2>
       <div class="info-grid">
         <div><strong>1. Generate</strong><p>Create a 6-digit code on the sending device.</p></div>
         <div><strong>2. Connect</strong><p>Enter that code on the receiving device.</p></div>
-        <div><strong>3. Transfer</strong><p>Send the ZIP package directly between devices.</p></div>
+        <div><strong>3. Transfer</strong><p>Send and download the ZIP package.</p></div>
       </div>
-      <p class="privacy-note">File contents are transferred peer-to-peer using WebRTC. A small online signaling service is used to connect the devices; both devices need internet access for connection setup. Keep the sender page open until the transfer finishes.</p>
+      <p class="privacy-note">File contents are transferred using WebRTC. PeerJS provides signaling, and Metered TURN relays data when a direct connection cannot be established. Both devices need internet access.</p>
     </section>
   </main>
-
   <footer>© 2026 Dipto's Workspace. All rights reserved.</footer>
-
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="script.js"></script>
