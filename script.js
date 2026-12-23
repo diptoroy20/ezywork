@@ -5,7 +5,7 @@
   as safe for browser use; never place your account Secret Key here.
 */
 const METERED_APP = "dipto-ezywork";
-var myPeerConnection = new RTCPeerConnection({
+const METERED_CREDENTIAL_API_KEY = var myPeerConnection = new RTCPeerConnection({
   iceServers: [
     {
       urls: "stun:stun.relay.metered.ca:80",
@@ -31,7 +31,8 @@ var myPeerConnection = new RTCPeerConnection({
       credential: "Fcop2G62PmnZa11v",
     },
   ],
-});const PEER_PREFIX = "dipto-workspace-";
+});
+const PEER_PREFIX = "dipto-workspace-";
 const CHUNK_SIZE = 32 * 1024;
 
 const fileInput = document.getElementById("fileInput");
