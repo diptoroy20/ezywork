@@ -38,6 +38,7 @@ let doneId = null;
 let pending = null;       // package not yet confirmed by the other device
 const sendArea = document.getElementById("sendArea");
 const sendBtn = document.getElementById("sendBtn");
+const [lobby, roomView, qrBox, myName, peerName] = ["lobby", "room", "qrBox", "myName", "peerName"].map(id => document.getElementById(id));
 let receivedCount = 0;
 let codeTimer = null;
 let cachedIceServers = null;
@@ -128,7 +129,8 @@ function setProgress(percent, message) {
   transferStatus.textContent = message;
 }
 function refreshButtons() {
-  createCodeBtn.hidden = Boolean(room);
+  lobby.hidden = Boolean(room);
+  roomView.hidden = !room;
   createCodeBtn.disabled = false;
   sendArea.hidden = !room;
   sendBtn.textContent = pending ? "Resume transfer" : "Send files";
@@ -154,6 +156,8 @@ function joinRoom(connection, isSender) {
   connection.on("open", () => {
     if (room && room !== connection) { connection.close(); return; }
     room = connection;
+    peerName.textContent = "Other device";
+    room.send({ type: "hello", name: myName.value });
     clearTimeout(codeTimer);
     senderPanel.hidden = true;
     receiverStatus.textContent = "Connected. Both devices can now send files. Keep this page open.";
@@ -198,6 +202,8 @@ createCodeBtn.addEventListener("click", async () => {
       peer = current;
       current.on("open", () => {
         connectionCode.textContent = code;
+        qrBox.replaceChildren();
+        if (window.QRCode) new QRCode(qrBox, { text: `${location.href.split("#")[0]}#join=${code}`, width: 180, height: 180 });
         senderPanel.hidden = false;
         senderStatus.textContent = "Waiting for the other device…";
         refreshButtons();
@@ -262,18 +268,26 @@ async function sendSelectedFiles() {
   refreshButtons();
   try {
     if (!pending) {
-      const zip = new JSZip();
-      selectedFiles.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
-      const zipBlob = await zip.generateAsync(
-        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
-        metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
-      );
-      pending = { id: `${Date.now()}-${Math.random()}`, buffer: await zipBlob.arrayBuffer() };
+      const single = selectedFiles.length === 1 && !selectedFiles[0].webkitRelativePath;
+      let data = selectedFiles[0];
+      if (!single) {
+        const zip = new JSZip();
+        selectedFiles.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
+        data = await zip.generateAsync(
+          { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
+          metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
+        );
+      }
+      pending = {
+        id: `${Date.now()}-${Math.random()}`,
+        name: single ? data.name : `Shared_Files_${Date.now()}.zip`,
+        buffer: await data.arrayBuffer()
+      };
     }
     if (room !== connection) { refreshButtons(); return; }
     senderStatus.textContent = "Sending files…";
     // The other device answers with the number of bytes it already has.
-    connection.send({ type: "file-meta", id: pending.id, size: pending.buffer.byteLength });
+    connection.send({ type: "file-meta", id: pending.id, name: pending.name, size: pending.buffer.byteLength });
   } catch (error) {
     sendFailed(error);
   }
@@ -304,9 +318,11 @@ async function sendFrom(offset) {
 
 function handleIncomingData(data) {
   const type = data && data.type;
-  if (type === "file-meta") {
+  if (type === "hello") {
+    peerName.textContent = String(data.name || "Other device").slice(0, 24);
+  } else if (type === "file-meta") {
     if (data.id === doneId) { room.send({ type: "received" }); return; }
-    if (!partial || partial.id !== data.id) partial = { id: data.id, size: data.size, received: 0, parts: [] };
+    if (!partial || partial.id !== data.id) partial = { id: data.id, name: data.name, size: data.size, received: 0, parts: [] };
     receiving = true;
     setProgress((partial.received / partial.size) * 100, partial.received ? "Resuming…" : "Receiving files…");
     room.send({ type: "resume", offset: partial.received });
@@ -314,11 +330,11 @@ function handleIncomingData(data) {
   } else if (type === "resume" && sending && pending) {
     sendFrom(data.offset);
   } else if (type === "file-done" && receiving) {
-    const blob = new Blob(partial.parts, { type: "application/zip" });
+    const blob = new Blob(partial.parts, { type: "application/octet-stream" });
     const complete = blob.size === partial.size;
     if (complete) {
       doneId = partial.id;
-      addDownload(blob);
+      addDownload(blob, partial.name);
       setProgress(100, "Files received. Ready for the next transfer.");
     } else {
       setProgress(0, "Transfer incomplete. Ask the sender to try again.");
@@ -334,6 +350,7 @@ function handleIncomingData(data) {
   } else if (type === "received" || type === "rejected") {
     sending = false;
     if (type === "received") {
+      addEntry(`Sent to ${peerName.textContent}: ${pending.name}`);
       pending = null;
       updateSelectedFiles([]);
       senderStatus.textContent = "Sent. Choose more files to send again.";
@@ -349,15 +366,40 @@ function handleIncomingData(data) {
   }
 }
 
-function addDownload(blob) {
-  receivedCount += 1;
+function addEntry(content) {
+  const item = document.createElement("li");
+  item.append(content);
+  downloadList.prepend(item);
+}
+function addDownload(blob, name) {
   const link = document.createElement("a");
   link.className = "download-button";
   link.href = URL.createObjectURL(blob);
-  link.download = `Dipto_Workspace_Files_${receivedCount}.zip`;
-  link.textContent = `Download ZIP ${receivedCount} (${formatSize(blob.size)})`;
-  const item = document.createElement("li");
-  item.append(link);
-  downloadList.prepend(item);
+  link.download = name || "shared-file";
+  link.textContent = `Download ${link.download} (${formatSize(blob.size)}) from ${peerName.textContent}`;
+  addEntry(link);
   link.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function defaultName() {
+  const agent = navigator.userAgent;
+  if (/iPhone|iPad/.test(agent)) return "Apple device";
+  if (/Android/.test(agent)) return "Android phone";
+  return /Windows/.test(agent) ? "Windows PC" : "My device";
+}
+try { myName.value = localStorage.getItem("deviceName") || defaultName(); }
+catch { myName.value = defaultName(); }
+myName.addEventListener("change", () => {
+  myName.value = myName.value.trim() || defaultName();
+  try { localStorage.setItem("deviceName", myName.value); } catch {}
+  if (room) room.send({ type: "hello", name: myName.value });
+});
+
+refreshButtons();
+// Opened from the QR code: join straight away.
+const joinCode = /^#join=(\d{4})$/.exec(location.hash);
+if (joinCode) {
+  history.replaceState(null, "", location.pathname);
+  codeInput.value = joinCode[1];
+  window.addEventListener("load", () => connectBtn.click());
 }

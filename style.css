@@ -439,3 +439,15 @@ footer {
 /* Transfer activity inside the Receive card */
 .share-card .transfer-section { width: auto; margin: 18px 0 0; padding: 16px; }
 .share-card .transfer-section .download-button { width: 100%; min-width: 0; }
+
+/* Connect screen and share room */
+.panel { width: min(560px, 92%); margin: 22px auto; padding: 24px; background: #fff; border: 1px solid #e2eaf0; border-radius: 18px; }
+.join-label { margin-top: 26px; text-align: center; }
+.qr-box { display: flex; justify-content: center; }
+.qr-box img, .qr-box canvas { padding: 8px; background: #fff; }
+.devices { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; margin-bottom: 18px; font-size: 12px; color: #6a7d8b; text-align: center; }
+.devices input, .devices strong { display: block; width: 100%; padding: 8px; font: 700 15px inherit; font-family: inherit; color: #123b55; text-align: center; border: 1px solid #d7e1e8; border-radius: 9px; overflow-wrap: anywhere; }
+.activity { margin-top: 22px; }
+.page-status { width: min(560px, 92%); margin: 0 auto; text-align: center; }
+.download-list:empty { display: none; }
+.download-list li { font-size: 13px; overflow-wrap: anywhere; margin-top: 8px; }

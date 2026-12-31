@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b55">
   <title>Dipto's Workspace | File Sharing</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <header class="site-header">
@@ -18,19 +18,25 @@
     <span class="header-label">PRIVATE FILE TRANSFER</span>
   </header>
   <main id="home">
-    <section class="share-layout" aria-label="File sharing">
-      <article class="share-card">
-        <div class="card-icon" aria-hidden="true">↗</div>
-        <h2>Send files</h2>
-        <p class="card-description">Connect your two devices first, then choose files to send.</p>
-        <button id="createCodeBtn" class="primary-button" type="button">Generate 4-digit code</button>
-        <div id="senderPanel" class="code-panel" hidden>
-          <p class="code-caption">Your connection code</p>
-          <div id="connectionCode" class="connection-code" aria-live="polite">----</div>
-          <p class="hint">Enter this code on the receiving device. Keep this page open.</p>
-        </div>
-        <div id="senderStatus" class="status" role="status"></div>
-        <div id="sendArea" hidden>
+    <section id="lobby" class="panel">
+      <button id="createCodeBtn" class="primary-button" type="button">Connect device</button>
+      <div id="senderPanel" class="code-panel" hidden>
+        <div id="qrBox" class="qr-box"></div>
+        <div id="connectionCode" class="connection-code">----</div>
+        <p class="hint">Scan the QR code with the other device, or enter this code on it.</p>
+      </div>
+      <label class="field-label join-label" for="codeInput">Have a code from the other device?</label>
+      <input id="codeInput" class="code-input" type="text" inputmode="numeric" maxlength="4" placeholder="0000">
+      <button id="connectBtn" class="primary-button" type="button">Join</button>
+      <div id="receiverStatus" class="status" role="status"></div>
+    </section>
+    <section id="room" class="panel" hidden>
+      <div class="devices">
+        <label>This device<input id="myName" type="text" maxlength="24"></label>
+        <span aria-hidden="true">⇄</span>
+        <div>Connected to<strong id="peerName">Other device</strong></div>
+      </div>
+      <div id="sendArea">
         <div id="dropZone" class="drop-zone">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
           <strong>Drag and drop files here</strong>
@@ -42,37 +48,20 @@
         <ul id="fileList" class="file-list" aria-live="polite"></ul>
         <p class="hint">Any file type. Your files are sent as one ZIP.</p>
         <button id="sendBtn" class="primary-button" type="button">Send files</button>
-        </div>
-      </article>
-      <article class="share-card">
-        <div class="card-icon receive-icon" aria-hidden="true">↓</div>
-        <h2>Receive files</h2>
-        <p class="card-description">Enter the 4-digit code shown on the sending device.</p>
-        <label class="field-label" for="codeInput">4-digit connection code</label>
-        <input id="codeInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="0000" aria-label="4-digit connection code">
-        <button id="connectBtn" class="primary-button" type="button">Connect to device</button>
-        <div id="receiverStatus" class="status" role="status" aria-live="polite">Ready to connect.</div>
-    <section class="transfer-section" aria-live="polite">
-      <div class="transfer-heading"><h2>Transfer activity</h2><span id="transferPercent">0%</span></div>
-      <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
-      <p id="transferStatus" class="transfer-status">No active transfer.</p>
-      <ul id="downloadList" class="download-list"></ul>
-    </section>
-      </article>
-    </section>
-    <section class="info-panel">
-      <h2>How it works</h2>
-      <div class="info-grid">
-        <div><strong>1. Generate</strong><p>Create a 4-digit code on the sending device.</p></div>
-        <div><strong>2. Connect</strong><p>Enter that code on the receiving device.</p></div>
-        <div><strong>3. Transfer</strong><p>Send and download the ZIP package.</p></div>
       </div>
-      <p class="privacy-note">File contents are transferred using WebRTC. PeerJS provides signaling, and Metered TURN relays data when a direct connection cannot be established. Both devices need internet access.</p>
+      <div class="activity">
+        <div class="transfer-heading"><h2>Transfer activity</h2><span id="transferPercent">0%</span></div>
+        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
+        <p id="transferStatus" class="transfer-status">No active transfer.</p>
+      </div>
     </section>
+    <div id="senderStatus" class="status page-status" role="status"></div>
+    <ul id="downloadList" class="panel download-list" aria-label="Shared files"></ul>
   </main>
   <footer>© 2026 Dipto's Workspace. All rights reserved.</footer>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="script.js?v=6"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="script.js?v=7"></script>
 </body>
 </html>
