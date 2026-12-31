@@ -458,3 +458,21 @@ if (joinCode) {
   codeInput.value = joinCode[1];
   window.addEventListener("load", () => connectBtn.click());
 }
+
+// Keep the screen from auto-locking while two devices are connected.
+let wakeLock = null;
+let wakePending = false;
+async function keepAwake() {
+  if (!navigator.wakeLock) return;
+  if (room && !wakeLock && !wakePending && document.visibilityState === "visible") {
+    wakePending = true;
+    try {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    } catch {}
+    wakePending = false;
+  }
+  if (!room && wakeLock) wakeLock.release();
+}
+document.addEventListener("visibilitychange", keepAwake);
+setInterval(keepAwake, 2000);
