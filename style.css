@@ -477,3 +477,18 @@ main { flex: 1; }
   .lobby-intro svg { display: none; }
 }
 [hidden] { display: none !important; }
+
+/* Text box and shared item list */
+.text-share { margin-top: 20px; text-align: right; }
+.text-share textarea { width: 100%; padding: 12px 14px; border: 1px solid #d7e1e8; border-radius: 14px; background: #fbfdfe; font: inherit; font-size: 14px; resize: vertical; }
+.download-list { padding: 6px 18px; }
+.download-list li.row { display: flex; align-items: center; gap: 14px; margin: 0; padding: 14px 0; border-bottom: 1px solid #edf1f4; }
+.download-list li.row:last-child { border-bottom: 0; }
+.row-info { flex: 1; min-width: 0; }
+.row-info strong { display: block; color: #173c54; font-size: 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.row-info small { display: block; color: #758895; font-size: 12px; }
+.row-track { height: 5px; margin: 6px 0 2px; overflow: hidden; border-radius: 9px; background: #e9eff3; }
+.row-bar { width: 0; height: 100%; background: #159477; transition: width .15s; }
+.row-text { max-height: 130px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #173c54; font-size: 14px; user-select: text; }
+.get { flex: none; padding: 7px 14px; border: 0; border-radius: 30px; background: #e4f4ef; color: #0f705c; font: 700 12px inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+.get:hover { background: #13866f; color: #fff; }

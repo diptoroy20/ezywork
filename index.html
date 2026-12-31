@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b55">
   <title>Dipto's Workspace | File Sharing</title>
-  <link rel="stylesheet" href="style.css?v=8">
+  <link rel="stylesheet" href="style.css?v=9">
 </head>
 <body>
   <header class="site-header">
@@ -63,10 +63,9 @@
         <button id="sendBtn" class="primary-button" type="button">Send files</button>
         <p id="queueStatus" class="hint" role="status"></p>
       </div>
-      <div class="activity">
-        <div class="transfer-heading"><h2>Transfer activity</h2><span id="transferPercent">0%</span></div>
-        <div class="progress-track"><div id="progressBar" class="progress-bar"></div></div>
-        <p id="transferStatus" class="transfer-status">No active transfer.</p>
+      <div class="text-share">
+        <textarea id="textInput" rows="3" maxlength="100000" placeholder="Paste or type text to share" aria-label="Text to share"></textarea>
+        <button id="sendTextBtn" class="pick-button" type="button">Send text</button>
       </div>
     </section>
     <div id="senderStatus" class="status page-status" role="status"></div>
@@ -76,6 +75,6 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="script.js?v=8"></script>
+  <script src="script.js?v=9"></script>
 </body>
 </html>

@@ -122,12 +122,6 @@ codeInput.addEventListener("input", () => {
   codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 4);
 });
 
-function setProgress(percent, message) {
-  const value = Math.max(0, Math.min(100, Math.round(percent)));
-  progressBar.style.width = `${value}%`;
-  transferPercent.textContent = `${value}%`;
-  transferStatus.textContent = message;
-}
 function refreshButtons() {
   lobby.hidden = Boolean(room);
   roomView.hidden = !room;
@@ -173,7 +167,7 @@ function joinRoom(connection, isSender) {
     if (room !== connection) return;
     const interrupted = sending || receiving;
     resetPeer();
-    if (interrupted) transferStatus.textContent = "Transfer interrupted. Reconnect to resume it.";
+    if (interrupted) [pending, partial].forEach(item => item && item.row.note("Interrupted. Reconnect to resume"));
     receiverStatus.textContent = senderStatus.textContent = "The other device disconnected. Create or enter a new code.";
   };
   connection.on("close", leave);
@@ -182,7 +176,12 @@ function joinRoom(connection, isSender) {
 
 sendBtn.addEventListener("click", () => {
   if (selectedFiles.length) {
-    queue.push(selectedFiles);
+    const isFolder = selectedFiles.some(file => file.webkitRelativePath);
+    (isFolder ? [selectedFiles] : selectedFiles.map(file => [file])).forEach(files => {
+      const label = isFolder ? `Folder (${files.length} files)` : files[0].name;
+      const size = files.reduce((sum, file) => sum + file.size, 0);
+      queue.push({ files, row: makeRow(label, `${formatSize(size)}, sending`) });
+    });
     updateSelectedFiles([]);
   }
   sendSelectedFiles();
@@ -276,7 +275,8 @@ async function sendSelectedFiles() {
   refreshButtons();
   try {
     if (!pending) {
-      const files = queue[0];
+      const job = queue[0];
+      const files = job.files;
       const single = files.length === 1 && !files[0].webkitRelativePath;
       let data = files[0];
       if (!single) {
@@ -284,10 +284,11 @@ async function sendSelectedFiles() {
         files.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
         data = await zip.generateAsync(
           { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
-          metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
+          metadata => job.row.set(metadata.percent * 0.15, "Zipping")
         );
       }
       pending = {
+        row: job.row,
         id: `${Date.now()}-${Math.random()}`,
         name: single ? data.name : `Shared_Files_${Date.now()}.zip`,
         buffer: await data.arrayBuffer()
@@ -300,7 +301,7 @@ async function sendSelectedFiles() {
     // The other device answers with the number of bytes it already has.
     connection.send({ type: "file-meta", id: pending.id, name: pending.name, size: pending.buffer.byteLength });
   } catch (error) {
-    if (!pending) queue.shift(); // unreadable selection: do not block the queue
+    if (!pending) queue.shift().row.set(0, "Could not read this file"); // unreadable selection: do not block the queue
     sendFailed(error);
   }
 }
@@ -320,7 +321,7 @@ async function sendFrom(offset) {
       }
       if (room !== connection) return;
       connection.send(buffer.slice(start, start + CHUNK_SIZE));
-      setProgress(Math.min(99, ((start + CHUNK_SIZE) / buffer.byteLength) * 100), "Sending files…");
+      pending.row.set(Math.min(99, ((start + CHUNK_SIZE) / buffer.byteLength) * 100), "Sending");
     }
     connection.send({ type: "file-done" });
   } catch (error) {
@@ -330,13 +331,15 @@ async function sendFrom(offset) {
 
 function handleIncomingData(data) {
   const type = data && data.type;
-  if (type === "hello") {
+  if (type === "text") {
+    addText(String(data.text), `From ${peerName.textContent}`);
+  } else if (type === "hello") {
     peerName.textContent = String(data.name || "Other device").slice(0, 24);
   } else if (type === "file-meta") {
     if (data.id === doneId) { room.send({ type: "received" }); return; }
-    if (!partial || partial.id !== data.id) partial = { id: data.id, name: data.name, size: data.size, received: 0, parts: [] };
+    if (!partial || partial.id !== data.id) partial = { row: makeRow(data.name, `${formatSize(data.size)}, from ${peerName.textContent}`), id: data.id, name: data.name, size: data.size, received: 0, parts: [] };
     receiving = true;
-    setProgress((partial.received / partial.size) * 100, partial.received ? "Resuming…" : "Receiving files…");
+    partial.row.set((partial.received / partial.size) * 100, "Receiving");
     room.send({ type: "resume", offset: partial.received });
     refreshButtons();
   } else if (type === "resume" && sending && pending) {
@@ -346,10 +349,9 @@ function handleIncomingData(data) {
     const complete = blob.size === partial.size;
     if (complete) {
       doneId = partial.id;
-      addDownload(blob, partial.name);
-      setProgress(100, "Files received. Ready for the next transfer.");
+      partial.row.done(blob, partial.name);
     } else {
-      setProgress(0, "Transfer incomplete. Ask the sender to try again.");
+      partial.row.set(0, "Incomplete. Ask to send again");
     }
     partial = null;
     receiving = false;
@@ -358,15 +360,14 @@ function handleIncomingData(data) {
     if (!pending) sendSelectedFiles();
   } else if (type === "file-failed") {
     receiving = false;
-    transferStatus.textContent = "The transfer stopped. The sender can resume it.";
+    if (partial) partial.row.note("Stopped. Waiting to resume");
     refreshButtons();
   } else if (type === "received" || type === "rejected") {
     sending = false;
     if (type === "received") {
-      addEntry(`Sent to ${peerName.textContent}: ${pending.name}`);
+      pending.row.set(100, "Sent");
       pending = null;
       senderStatus.textContent = "Sent.";
-      setProgress(100, "Transfer completed. Ready for the next one.");
       refreshButtons();
       sendSelectedFiles();
     } else {
@@ -376,24 +377,64 @@ function handleIncomingData(data) {
   } else if (receiving && (data instanceof ArrayBuffer || data instanceof Uint8Array)) {
     partial.parts.push(data);
     partial.received += data.byteLength;
-    setProgress((partial.received / partial.size) * 100, "Receiving files…");
+    partial.row.set((partial.received / partial.size) * 100, "Receiving");
   }
 }
 
-function addEntry(content) {
-  const item = document.createElement("li");
-  item.append(content);
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function makeRow(title, detail) {
+  const item = element("li", "row");
+  const info = element("div", "row-info");
+  const state = element("small", "row-state", "Waiting");
+  const track = element("div", "row-track");
+  const bar = element("div", "row-bar");
+  track.append(bar);
+  info.append(element("strong", "", title), element("small", "", detail), track, state);
+  item.append(info);
+  downloadList.prepend(item);
+  const set = (percent, text) => {
+    const value = Math.max(0, Math.min(100, Math.round(percent)));
+    bar.style.width = `${value}%`;
+    state.textContent = `${text} ${value}%`;
+  };
+  return {
+    set,
+    note: text => { state.textContent = text; },
+    done(blob, name) {
+      set(100, "Ready");
+      const link = element("a", "get", "↓ Save");
+      link.href = URL.createObjectURL(blob);
+      link.download = name || "shared-file";
+      item.append(link);
+    }
+  };
+}
+function addText(text, detail) {
+  const item = element("li", "row");
+  const info = element("div", "row-info");
+  info.append(element("p", "row-text", text), element("small", "", detail));
+  const copy = element("button", "get", "Copy");
+  copy.type = "button";
+  copy.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(text); copy.textContent = "Copied"; }
+    catch { copy.textContent = "Select and copy"; }
+  });
+  item.append(info, copy);
   downloadList.prepend(item);
 }
-function addDownload(blob, name) {
-  const link = document.createElement("a");
-  link.className = "download-button";
-  link.href = URL.createObjectURL(blob);
-  link.download = name || "shared-file";
-  link.textContent = `Download ${link.download} (${formatSize(blob.size)}) from ${peerName.textContent}`;
-  addEntry(link);
-  link.scrollIntoView({ behavior: "smooth", block: "center" });
-}
+const textInput = document.getElementById("textInput");
+document.getElementById("sendTextBtn").addEventListener("click", () => {
+  const text = textInput.value;
+  if (!room || !text.trim()) return;
+  room.send({ type: "text", text });
+  addText(text, "Sent by you");
+  textInput.value = "";
+});
 
 function defaultName() {
   const agent = navigator.userAgent;
