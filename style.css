@@ -435,3 +435,7 @@ footer {
 }
 
 .download-list { list-style: none; }
+
+/* Transfer activity inside the Receive card */
+.share-card .transfer-section { width: auto; margin: 18px 0 0; padding: 16px; }
+.share-card .transfer-section .download-button { width: 100%; min-width: 0; }

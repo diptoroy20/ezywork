@@ -32,7 +32,12 @@ let peer = null;
 let room = null;          // the open connection between the two devices
 let selectedFiles = [];
 let sending = false;
-let incoming = null;      // the package being received
+let receiving = false;
+let partial = null;       // kept after a disconnect so it can resume
+let doneId = null;
+let pending = null;       // package not yet confirmed by the other device
+const sendArea = document.getElementById("sendArea");
+const sendBtn = document.getElementById("sendBtn");
 let receivedCount = 0;
 let codeTimer = null;
 let cachedIceServers = null;
@@ -64,10 +69,12 @@ function renderFiles() {
 }
 function updateSelectedFiles(files) {
   selectedFiles = Array.from(files || []);
+  pending = null;
   renderFiles();
   senderStatus.textContent = selectedFiles.length
     ? `${selectedFiles.length} file(s) selected.`
     : "No files selected.";
+  refreshButtons();
 }
 [fileInput, folderInput].forEach(input => input.addEventListener("change", () => {
   if (input.files.length) updateSelectedFiles(input.files);
@@ -121,8 +128,11 @@ function setProgress(percent, message) {
   transferStatus.textContent = message;
 }
 function refreshButtons() {
-  createCodeBtn.textContent = room ? "Send files" : "Generate 4-digit code";
-  createCodeBtn.disabled = sending || Boolean(incoming);
+  createCodeBtn.hidden = Boolean(room);
+  createCodeBtn.disabled = false;
+  sendArea.hidden = !room;
+  sendBtn.textContent = pending ? "Resume transfer" : "Send files";
+  sendBtn.disabled = sending || receiving || !(pending || selectedFiles.length);
   connectBtn.disabled = Boolean(room);
 }
 function newPeer(id, iceServers) {
@@ -134,7 +144,7 @@ function resetPeer() {
   peer = null;
   room = null;
   sending = false;
-  incoming = null;
+  receiving = false;
   senderPanel.hidden = true;
   if (oldPeer && !oldPeer.destroyed) oldPeer.destroy();
   refreshButtons();
@@ -147,30 +157,28 @@ function joinRoom(connection, isSender) {
     clearTimeout(codeTimer);
     senderPanel.hidden = true;
     receiverStatus.textContent = "Connected. Both devices can now send files. Keep this page open.";
-    senderStatus.textContent = "Connected. Choose files and press Send files.";
+    senderStatus.textContent = pending
+      ? "Connected again. Press Resume transfer."
+      : "Connected. Choose files and press Send files.";
     refreshButtons();
-    if (isSender && selectedFiles.length) sendSelectedFiles();
   });
   connection.on("data", data => { if (room === connection) handleIncomingData(data); });
   const leave = () => {
     if (room !== connection) return;
-    const interrupted = sending || incoming;
+    const interrupted = sending || receiving;
     resetPeer();
-    if (interrupted) setProgress(0, "Transfer interrupted.");
+    if (interrupted) transferStatus.textContent = "Transfer interrupted. Reconnect to resume it.";
     receiverStatus.textContent = senderStatus.textContent = "The other device disconnected. Create or enter a new code.";
   };
   connection.on("close", leave);
   connection.on("error", leave);
 }
 
+sendBtn.addEventListener("click", () => sendSelectedFiles());
+
 createCodeBtn.addEventListener("click", async () => {
-  if (room) { sendSelectedFiles(); return; }
   if (!window.Peer || !window.JSZip) {
     senderStatus.textContent = "A required library did not load. Refresh the page and try again.";
-    return;
-  }
-  if (!selectedFiles.length) {
-    senderStatus.textContent = "Please choose at least one file or folder first.";
     return;
   }
   resetPeer();
@@ -248,77 +256,96 @@ connectBtn.addEventListener("click", async () => {
 
 async function sendSelectedFiles() {
   const connection = room;
-  if (!connection || sending || incoming) return;
-  if (!selectedFiles.length) { senderStatus.textContent = "Choose files first."; return; }
-  const files = selectedFiles;
+  if (!connection || sending || receiving) return;
+  if (!pending && !selectedFiles.length) { senderStatus.textContent = "Choose files first."; return; }
   sending = true;
   refreshButtons();
   try {
-    const zip = new JSZip();
-    files.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
-    const zipBlob = await zip.generateAsync(
-      { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
-      metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
-    );
-    const buffer = await zipBlob.arrayBuffer();
-    if (room !== connection) return;
-    connection.send({ type: "file-meta", size: buffer.byteLength });
+    if (!pending) {
+      const zip = new JSZip();
+      selectedFiles.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
+      const zipBlob = await zip.generateAsync(
+        { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
+        metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
+      );
+      pending = { id: `${Date.now()}-${Math.random()}`, buffer: await zipBlob.arrayBuffer() };
+    }
+    if (room !== connection) { refreshButtons(); return; }
     senderStatus.textContent = "Sending files…";
-    for (let start = 0; start < buffer.byteLength; start += CHUNK_SIZE) {
+    // The other device answers with the number of bytes it already has.
+    connection.send({ type: "file-meta", id: pending.id, size: pending.buffer.byteLength });
+  } catch (error) {
+    sendFailed(error);
+  }
+}
+function sendFailed(error) {
+  sending = false;
+  senderStatus.textContent = `Could not send files: ${error.message}. Press the button to retry.`;
+  if (room) room.send({ type: "file-failed" });
+  refreshButtons();
+}
+async function sendFrom(offset) {
+  const connection = room;
+  const { buffer } = pending;
+  try {
+    for (let start = offset; start < buffer.byteLength; start += CHUNK_SIZE) {
       while (room === connection && connection.dataChannel && connection.dataChannel.bufferedAmount > 256 * 1024) {
         await new Promise(resolve => setTimeout(resolve, 40));
       }
       if (room !== connection) return;
       connection.send(buffer.slice(start, start + CHUNK_SIZE));
-      const done = Math.min(1, (start + CHUNK_SIZE) / buffer.byteLength);
-      setProgress(15 + done * 84, "Sending files…");
+      setProgress(Math.min(99, ((start + CHUNK_SIZE) / buffer.byteLength) * 100), "Sending files…");
     }
     connection.send({ type: "file-done" });
   } catch (error) {
-    sending = false;
-    if (room === connection) connection.send({ type: "file-failed" });
-    senderStatus.textContent = `Could not send files: ${error.message}`;
-    setProgress(0, "Transfer failed.");
-    refreshButtons();
+    if (room === connection) sendFailed(error);
   }
 }
 
 function handleIncomingData(data) {
-  if (data && data.type === "file-meta") {
-    incoming = { size: data.size, received: 0, parts: [] };
-    setProgress(0, "Receiving files…");
+  const type = data && data.type;
+  if (type === "file-meta") {
+    if (data.id === doneId) { room.send({ type: "received" }); return; }
+    if (!partial || partial.id !== data.id) partial = { id: data.id, size: data.size, received: 0, parts: [] };
+    receiving = true;
+    setProgress((partial.received / partial.size) * 100, partial.received ? "Resuming…" : "Receiving files…");
+    room.send({ type: "resume", offset: partial.received });
     refreshButtons();
-  } else if (data && data.type === "file-done" && incoming) {
-    const blob = new Blob(incoming.parts, { type: "application/zip" });
-    const complete = blob.size === incoming.size;
-    incoming = null;
+  } else if (type === "resume" && sending && pending) {
+    sendFrom(data.offset);
+  } else if (type === "file-done" && receiving) {
+    const blob = new Blob(partial.parts, { type: "application/zip" });
+    const complete = blob.size === partial.size;
     if (complete) {
+      doneId = partial.id;
       addDownload(blob);
       setProgress(100, "Files received. Ready for the next transfer.");
     } else {
       setProgress(0, "Transfer incomplete. Ask the sender to try again.");
     }
+    partial = null;
+    receiving = false;
     room.send({ type: complete ? "received" : "rejected" });
     refreshButtons();
-  } else if (data && data.type === "file-failed") {
-    incoming = null;
-    setProgress(0, "The other device could not send the files.");
+  } else if (type === "file-failed") {
+    receiving = false;
+    transferStatus.textContent = "The transfer stopped. The sender can resume it.";
     refreshButtons();
-  } else if (data && (data.type === "received" || data.type === "rejected")) {
+  } else if (type === "received" || type === "rejected") {
     sending = false;
-    if (data.type === "received") {
+    if (type === "received") {
+      pending = null;
       updateSelectedFiles([]);
       senderStatus.textContent = "Sent. Choose more files to send again.";
       setProgress(100, "Transfer completed. Ready for the next one.");
     } else {
-      senderStatus.textContent = "The files did not arrive completely. Press Send files to retry.";
-      setProgress(0, "Transfer failed.");
+      senderStatus.textContent = "The files did not arrive completely. Press Resume transfer to retry.";
+      refreshButtons();
     }
-    refreshButtons();
-  } else if (incoming && (data instanceof ArrayBuffer || data instanceof Uint8Array)) {
-    incoming.parts.push(data);
-    incoming.received += data.byteLength;
-    setProgress((incoming.received / incoming.size) * 100, "Receiving files…");
+  } else if (receiving && (data instanceof ArrayBuffer || data instanceof Uint8Array)) {
+    partial.parts.push(data);
+    partial.received += data.byteLength;
+    setProgress((partial.received / partial.size) * 100, "Receiving files…");
   }
 }
 
