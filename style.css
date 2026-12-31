@@ -127,7 +127,6 @@ body {
   font-weight: 700;
 }
 
-input[type="file"],
 .code-input {
   width: 100%;
   min-height: 48px;
@@ -365,3 +364,44 @@ footer {
     gap: 13px;
   }
 }
+
+.drop-zone {
+  padding: 28px 18px;
+  text-align: center;
+  border: 2px dashed #a9cfc4;
+  border-radius: 16px;
+  background: #f5fbf9;
+  transition: background .2s, border-color .2s, transform .2s;
+}
+.drop-zone:hover, .drop-zone.dragging { border-color: #13866f; background: #e7f5f1; }
+.drop-zone.dragging { transform: scale(1.02); }
+.drop-zone svg {
+  width: 40px; height: 40px; fill: none; stroke: #13866f;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform .2s;
+}
+.drop-zone:hover svg, .drop-zone.dragging svg { transform: translateY(-5px); }
+.drop-zone strong { display: block; margin: 6px 0 14px; color: #173c54; }
+.pick-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.pick-button {
+  padding: 9px 18px; border: 1px solid #13866f; border-radius: 30px;
+  background: #fff; color: #0f705c; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.pick-button:hover { background: #13866f; color: #fff; }
+.pick-button:focus-within { outline: 3px solid #1d5b80; outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.file-list { list-style: none; max-height: 220px; overflow-y: auto; margin-top: 10px; }
+.file-list li {
+  display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 10px 12px;
+  border: 1px solid #e2eaf0; border-radius: 12px; font-size: 13px;
+  animation: file-in .25s ease;
+}
+.file-type {
+  min-width: 42px; padding: 5px 4px; border-radius: 7px; background: #123f5b;
+  color: #fff; font-size: 11px; font-weight: 700; text-align: center;
+}
+.file-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-list small { color: #6a7d8b; white-space: nowrap; }
+.file-list button { border: 0; background: none; color: #a33a3a; font-size: 20px; cursor: pointer; }
+@keyframes file-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

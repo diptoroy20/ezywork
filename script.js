@@ -5,34 +5,11 @@
   as safe for browser use; never place your account Secret Key here.
 */
 const METERED_APP = "dipto-ezywork";
-const METERED_CREDENTIAL_API_KEY = var myPeerConnection = new RTCPeerConnection({
-  iceServers: [
-    {
-      urls: "stun:stun.relay.metered.ca:80",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80",
-      username: "017be68a41699f39d34e6178",
-      credential: "Fcop2G62PmnZa11v",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:80?transport=tcp",
-      username: "017be68a41699f39d34e6178",
-      credential: "Fcop2G62PmnZa11v",
-    },
-    {
-      urls: "turn:global.relay.metered.ca:443",
-      username: "017be68a41699f39d34e6178",
-      credential: "Fcop2G62PmnZa11v",
-    },
-    {
-      urls: "turns:global.relay.metered.ca:443?transport=tcp",
-      username: "017be68a41699f39d34e6178",
-      credential: "Fcop2G62PmnZa11v",
-    },
-  ],
-});
+
+const METERED_CREDENTIAL_API_KEY = "1cad699d7c5ec75b3efe9203951c5e07fda7";
+
 const PEER_PREFIX = "dipto-workspace-";
+
 const CHUNK_SIZE = 32 * 1024;
 
 const fileInput = document.getElementById("fileInput");
@@ -59,24 +36,68 @@ let receivedSize = 0;
 let receivedFileName = "Dipto_Workspace_Shared_Files.zip";
 let transferBusy = false;
 let cachedIceServers = null;
+let codeUsed = false;
+let codeTimer = null;
+const dropZone = document.getElementById("dropZone");
+const fileList = document.getElementById("fileList");
 
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / 1048576).toFixed(1)} MB`;
+}
+function renderFiles() {
+  fileList.replaceChildren(...selectedFiles.map((file, index) => {
+    const row = document.createElement("li");
+    const type = document.createElement("span");
+    type.className = "file-type";
+    type.textContent = file.name.includes(".") ? file.name.split(".").pop().slice(0, 4) : "file";
+    const name = document.createElement("span");
+    name.className = "file-name";
+    name.textContent = file.webkitRelativePath || file.name;
+    const size = document.createElement("small");
+    size.textContent = formatSize(file.size);
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", `Remove ${file.name}`);
+    remove.addEventListener("click", () => updateSelectedFiles(selectedFiles.filter((_, i) => i !== index)));
+    row.append(type, name, size, remove);
+    return row;
+  }));
+}
 function updateSelectedFiles(files) {
   selectedFiles = Array.from(files || []);
+  renderFiles();
   senderStatus.textContent = selectedFiles.length
-    ? `${selectedFiles.length} file(s) selected. Generate a code when ready.`
+    ? `${selectedFiles.length} file(s) selected.`
     : "No files selected.";
-  senderPanel.hidden = !senderPeer;
 }
-fileInput.addEventListener("change", () => {
-  folderInput.value = "";
-  updateSelectedFiles(fileInput.files);
+[fileInput, folderInput].forEach(input => input.addEventListener("change", () => {
+  if (input.files.length) updateSelectedFiles(input.files);
+  input.value = "";
+}));
+["dragenter", "dragover"].forEach(type => dropZone.addEventListener(type, event => {
+  event.preventDefault();
+  dropZone.classList.add("dragging");
+}));
+["dragleave", "drop"].forEach(type => dropZone.addEventListener(type, event => {
+  event.preventDefault();
+  if (type === "drop" || !dropZone.contains(event.relatedTarget)) dropZone.classList.remove("dragging");
+}));
+dropZone.addEventListener("drop", event => {
+  const hasFolder = Array.from(event.dataTransfer.items || [])
+    .some(item => item.webkitGetAsEntry?.()?.isDirectory);
+  if (hasFolder) {
+    alert("To send a folder, use the Choose a folder button.");
+    return;
+  }
+  if (event.dataTransfer.files.length) updateSelectedFiles(event.dataTransfer.files);
 });
-folderInput.addEventListener("change", () => {
-  fileInput.value = "";
-  updateSelectedFiles(folderInput.files);
-});
+// A file dropped outside the box should not replace the page.
+["dragover", "drop"].forEach(type => window.addEventListener(type, event => event.preventDefault()));
 codeInput.addEventListener("input", () => {
-  codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 6);
+  codeInput.value = codeInput.value.replace(/\D/g, "").slice(0, 4);
 });
 
 function setProgress(percent, message) {
@@ -85,7 +106,7 @@ function setProgress(percent, message) {
   transferPercent.textContent = `${value}%`;
   transferStatus.textContent = message;
 }
-function makeCode() { return String(Math.floor(100000 + Math.random() * 900000)); }
+function makeCode() { return String(Math.floor(1000 + Math.random() * 9000)); }
 function closePeer(peer) { if (peer && !peer.destroyed) peer.destroy(); }
 
 async function getIceServers() {
@@ -134,7 +155,9 @@ createCodeBtn.addEventListener("click", async () => {
   senderConnection = null;
   senderPanel.hidden = false;
   createCodeBtn.disabled = true;
-  connectionCode.textContent = "------";
+  connectionCode.textContent = "----";
+  codeUsed = false;
+  clearTimeout(codeTimer);
   senderStatus.textContent = "Loading secure connection settings…";
   try {
     const iceServers = await getIceServers();
@@ -155,9 +178,15 @@ createCodeBtn.addEventListener("click", async () => {
         connectionCode.textContent = code;
         senderStatus.textContent = "Waiting for the receiving device to connect… Keep this page open.";
         createCodeBtn.disabled = false;
+        codeTimer = setTimeout(() => {
+          if (senderConnection) return;
+          closePeer(peer);
+          connectionCode.textContent = "----";
+          senderStatus.textContent = "Code expired. Generate a new one.";
+        }, 10 * 60 * 1000);
       });
       peer.on("connection", connection => {
-        if (senderConnection) { connection.close(); return; }
+        if (codeUsed || (senderConnection && senderConnection.open)) { connection.close(); return; }
         senderConnection = connection;
         senderStatus.textContent = "Device connected. Preparing your files…";
         connection.on("open", () => sendSelectedFiles(connection));
@@ -214,6 +243,7 @@ async function sendSelectedFiles(connection) {
       setProgress(15 + ((index + 1) / totalChunks) * 85, `Sending ZIP package: ${Math.round(((index + 1) / totalChunks) * 100)}%`);
     }
     connection.send({ type: "file-done" });
+    codeUsed = true;
     senderStatus.textContent = "Transfer sent. The receiving device can download the ZIP.";
     setProgress(100, "Transfer completed.");
   } catch (error) {
@@ -224,8 +254,8 @@ async function sendSelectedFiles(connection) {
 
 connectBtn.addEventListener("click", async () => {
   const code = codeInput.value.trim();
-  if (!/^\d{6}$/.test(code)) {
-    receiverStatus.textContent = "Please enter a valid 6-digit code.";
+  if (!/^\d{4}$/.test(code)) {
+    receiverStatus.textContent = "Please enter a valid 4-digit code.";
     return;
   }
   if (!window.Peer) {

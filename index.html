@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b55">
   <title>Dipto's Workspace | File Sharing</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
   <header class="site-header">
@@ -16,22 +16,27 @@
     <section class="hero">
       <span class="eyebrow">SIMPLE • DIRECT • PRIVATE</span>
       <h1>Share files between<br><span>your devices.</span></h1>
-      <p>Connect with a 6-digit code and transfer files between devices on different networks.</p>
+      <p>Connect with a 4-digit code and transfer files between devices on different networks.</p>
     </section>
     <section class="share-layout" aria-label="File sharing">
       <article class="share-card">
         <div class="card-icon" aria-hidden="true">↗</div>
         <h2>Send files</h2>
         <p class="card-description">Create a one-time connection code for the device receiving your files.</p>
-        <label class="field-label" for="fileInput">Choose one or more files</label>
-        <input id="fileInput" type="file" multiple>
-        <label class="field-label" for="folderInput">Or choose a folder</label>
-        <input id="folderInput" type="file" multiple webkitdirectory directory>
-        <p class="hint">All file formats are accepted. You can select multiple files or a folder. Files are packaged into one ZIP file.</p>
-        <button id="createCodeBtn" class="primary-button" type="button">Generate 6-digit code</button>
+        <div id="dropZone" class="drop-zone">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></svg>
+          <strong>Drag and drop files here</strong>
+          <div class="pick-actions">
+            <label class="pick-button">Choose files<input id="fileInput" class="sr-only" type="file" multiple></label>
+            <label class="pick-button">Choose a folder<input id="folderInput" class="sr-only" type="file" multiple webkitdirectory directory></label>
+          </div>
+        </div>
+        <ul id="fileList" class="file-list" aria-live="polite"></ul>
+        <p class="hint">Any file type. Your files are sent as one ZIP.</p>
+        <button id="createCodeBtn" class="primary-button" type="button">Generate 4-digit code</button>
         <div id="senderPanel" class="code-panel" hidden>
           <p class="code-caption">Your connection code</p>
-          <div id="connectionCode" class="connection-code" aria-live="polite">------</div>
+          <div id="connectionCode" class="connection-code" aria-live="polite">----</div>
           <p class="hint">Enter this code on the receiving device. Keep this page open.</p>
           <div id="senderStatus" class="status" role="status">Preparing…</div>
         </div>
@@ -39,9 +44,9 @@
       <article class="share-card">
         <div class="card-icon receive-icon" aria-hidden="true">↓</div>
         <h2>Receive files</h2>
-        <p class="card-description">Enter the 6-digit code shown on the sending device.</p>
-        <label class="field-label" for="codeInput">6-digit connection code</label>
-        <input id="codeInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="6-digit connection code">
+        <p class="card-description">Enter the 4-digit code shown on the sending device.</p>
+        <label class="field-label" for="codeInput">4-digit connection code</label>
+        <input id="codeInput" class="code-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="4" placeholder="0000" aria-label="4-digit connection code">
         <button id="connectBtn" class="primary-button" type="button">Connect to device</button>
         <div id="receiverStatus" class="status" role="status" aria-live="polite">Ready to connect.</div>
         <a id="downloadLink" class="download-button" hidden>Download received ZIP</a>
@@ -55,7 +60,7 @@
     <section class="info-panel">
       <h2>How it works</h2>
       <div class="info-grid">
-        <div><strong>1. Generate</strong><p>Create a 6-digit code on the sending device.</p></div>
+        <div><strong>1. Generate</strong><p>Create a 4-digit code on the sending device.</p></div>
         <div><strong>2. Connect</strong><p>Enter that code on the receiving device.</p></div>
         <div><strong>3. Transfer</strong><p>Send and download the ZIP package.</p></div>
       </div>
@@ -65,6 +70,6 @@
   <footer>© 2026 Dipto's Workspace. All rights reserved.</footer>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-  <script src="script.js"></script>
+  <script src="script.js?v=2"></script>
 </body>
 </html>
