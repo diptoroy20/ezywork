@@ -35,6 +35,7 @@ let sending = false;
 let receiving = false;
 let partial = null;       // kept after a disconnect so it can resume
 let doneId = null;
+let queue = [];           // selections waiting for their turn
 let pending = null;       // package not yet confirmed by the other device
 const sendArea = document.getElementById("sendArea");
 const sendBtn = document.getElementById("sendBtn");
@@ -70,7 +71,6 @@ function renderFiles() {
 }
 function updateSelectedFiles(files) {
   selectedFiles = Array.from(files || []);
-  pending = null;
   renderFiles();
   senderStatus.textContent = selectedFiles.length
     ? `${selectedFiles.length} file(s) selected.`
@@ -133,8 +133,10 @@ function refreshButtons() {
   roomView.hidden = !room;
   createCodeBtn.disabled = false;
   sendArea.hidden = !room;
-  sendBtn.textContent = pending ? "Resume transfer" : "Send files";
-  sendBtn.disabled = sending || receiving || !(pending || selectedFiles.length);
+  const busy = sending || receiving;
+  sendBtn.textContent = selectedFiles.length ? (busy ? "Add to queue" : "Send files") : (pending && !sending ? "Resume transfer" : "Send files");
+  sendBtn.disabled = !(selectedFiles.length || (!busy && (pending || queue.length)));
+  document.getElementById("queueStatus").textContent = queue.length ? `${queue.length} waiting in queue` : "";
   connectBtn.disabled = Boolean(room);
 }
 function newPeer(id, iceServers) {
@@ -178,7 +180,13 @@ function joinRoom(connection, isSender) {
   connection.on("error", leave);
 }
 
-sendBtn.addEventListener("click", () => sendSelectedFiles());
+sendBtn.addEventListener("click", () => {
+  if (selectedFiles.length) {
+    queue.push(selectedFiles);
+    updateSelectedFiles([]);
+  }
+  sendSelectedFiles();
+});
 
 createCodeBtn.addEventListener("click", async () => {
   if (!window.Peer || !window.JSZip) {
@@ -263,16 +271,17 @@ connectBtn.addEventListener("click", async () => {
 async function sendSelectedFiles() {
   const connection = room;
   if (!connection || sending || receiving) return;
-  if (!pending && !selectedFiles.length) { senderStatus.textContent = "Choose files first."; return; }
+  if (!pending && !queue.length) return;
   sending = true;
   refreshButtons();
   try {
     if (!pending) {
-      const single = selectedFiles.length === 1 && !selectedFiles[0].webkitRelativePath;
-      let data = selectedFiles[0];
+      const files = queue[0];
+      const single = files.length === 1 && !files[0].webkitRelativePath;
+      let data = files[0];
       if (!single) {
         const zip = new JSZip();
-        selectedFiles.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
+        files.forEach(file => zip.file(file.webkitRelativePath || file.name, file));
         data = await zip.generateAsync(
           { type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } },
           metadata => setProgress(metadata.percent * 0.15, `Preparing ZIP: ${Math.round(metadata.percent)}%`)
@@ -283,12 +292,15 @@ async function sendSelectedFiles() {
         name: single ? data.name : `Shared_Files_${Date.now()}.zip`,
         buffer: await data.arrayBuffer()
       };
+      queue.shift();
+      refreshButtons();
     }
     if (room !== connection) { refreshButtons(); return; }
     senderStatus.textContent = "Sending files…";
     // The other device answers with the number of bytes it already has.
     connection.send({ type: "file-meta", id: pending.id, name: pending.name, size: pending.buffer.byteLength });
   } catch (error) {
+    if (!pending) queue.shift(); // unreadable selection: do not block the queue
     sendFailed(error);
   }
 }
@@ -343,6 +355,7 @@ function handleIncomingData(data) {
     receiving = false;
     room.send({ type: complete ? "received" : "rejected" });
     refreshButtons();
+    if (!pending) sendSelectedFiles();
   } else if (type === "file-failed") {
     receiving = false;
     transferStatus.textContent = "The transfer stopped. The sender can resume it.";
@@ -352,9 +365,10 @@ function handleIncomingData(data) {
     if (type === "received") {
       addEntry(`Sent to ${peerName.textContent}: ${pending.name}`);
       pending = null;
-      updateSelectedFiles([]);
-      senderStatus.textContent = "Sent. Choose more files to send again.";
+      senderStatus.textContent = "Sent.";
       setProgress(100, "Transfer completed. Ready for the next one.");
+      refreshButtons();
+      sendSelectedFiles();
     } else {
       senderStatus.textContent = "The files did not arrive completely. Press Resume transfer to retry.";
       refreshButtons();

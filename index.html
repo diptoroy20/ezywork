@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#123b55">
   <title>Dipto's Workspace | File Sharing</title>
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
   <header class="site-header">
@@ -18,17 +18,30 @@
     <span class="header-label">PRIVATE FILE TRANSFER</span>
   </header>
   <main id="home">
-    <section id="lobby" class="panel">
-      <button id="createCodeBtn" class="primary-button" type="button">Connect device</button>
-      <div id="senderPanel" class="code-panel" hidden>
-        <div id="qrBox" class="qr-box"></div>
-        <div id="connectionCode" class="connection-code">----</div>
-        <p class="hint">Scan the QR code with the other device, or enter this code on it.</p>
+    <section id="lobby" class="lobby">
+      <div class="lobby-intro">
+        <h2>Pair two devices</h2>
+        <p>Connect once, then send files both ways while this page stays open.</p>
+        <svg viewBox="0 0 260 110" aria-hidden="true">
+          <rect x="8" y="22" width="92" height="60" rx="6"/><path d="M0 92h108"/>
+          <rect x="206" y="14" width="46" height="82" rx="9"/><path d="M222 86h14"/>
+          <path class="stitch" d="M108 52C140 18 168 86 198 52"/>
+        </svg>
       </div>
-      <label class="field-label join-label" for="codeInput">Have a code from the other device?</label>
-      <input id="codeInput" class="code-input" type="text" inputmode="numeric" maxlength="4" placeholder="0000">
-      <button id="connectBtn" class="primary-button" type="button">Join</button>
-      <div id="receiverStatus" class="status" role="status"></div>
+      <div class="lobby-actions">
+        <button id="createCodeBtn" class="primary-button" type="button">Connect device</button>
+        <div id="senderPanel" class="code-panel" hidden>
+          <div id="qrBox" class="qr-box"></div>
+          <div id="connectionCode" class="connection-code">----</div>
+          <p class="hint">Scan the QR code with the other device, or enter this code on it.</p>
+        </div>
+        <div class="or">or join with a code</div>
+        <div class="join-row">
+          <input id="codeInput" class="code-input" type="text" inputmode="numeric" maxlength="4" placeholder="0000" aria-label="4-digit code">
+          <button id="connectBtn" class="primary-button" type="button">Join</button>
+        </div>
+        <div id="receiverStatus" class="status" role="status"></div>
+      </div>
     </section>
     <section id="room" class="panel" hidden>
       <div class="devices">
@@ -48,6 +61,7 @@
         <ul id="fileList" class="file-list" aria-live="polite"></ul>
         <p class="hint">Any file type. Your files are sent as one ZIP.</p>
         <button id="sendBtn" class="primary-button" type="button">Send files</button>
+        <p id="queueStatus" class="hint" role="status"></p>
       </div>
       <div class="activity">
         <div class="transfer-heading"><h2>Transfer activity</h2><span id="transferPercent">0%</span></div>
@@ -62,6 +76,6 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="script.js?v=7"></script>
+  <script src="script.js?v=8"></script>
 </body>
 </html>
