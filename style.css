@@ -405,3 +405,33 @@ footer {
 .file-list button { border: 0; background: none; color: #a33a3a; font-size: 20px; cursor: pointer; }
 @keyframes file-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Compact top section */
+.hero { padding: 22px 20px 18px; }
+.hero h1 { margin: 6px 0 4px; font-size: clamp(22px, 3vw, 32px); letter-spacing: -.6px; }
+.hero p { max-width: 720px; font-size: 14px; }
+.share-layout { margin: 18px auto; }
+.share-card { padding: 22px 26px; }
+.card-icon { width: 38px; height: 38px; margin-bottom: 8px; font-size: 22px; }
+.card-description { min-height: 0; margin: 4px 0 14px; }
+.transfer-section .download-button { width: auto; min-width: 240px; margin-top: 14px; }
+@media (max-width: 700px) {
+  .hero { padding: 18px 16px 14px; }
+  .share-layout { margin: 14px auto; }
+  .transfer-section .download-button { width: 100%; }
+}
+
+/* Heading inside the top bar */
+.site-header { display: grid; grid-template-columns: 1fr auto 1fr; gap: 20px; padding: 12px 4%; }
+.header-label { justify-self: end; }
+.hero { padding: 0; background: none; text-align: center; }
+.hero h1 { margin: 2px 0; font-size: clamp(18px, 2.2vw, 28px); }
+.hero p { font-size: 12px; }
+.share-layout { margin-top: 24px; }
+@media (max-width: 900px) {
+  .site-header { grid-template-columns: 1fr auto; }
+  .hero { grid-column: 1 / -1; grid-row: 2; }
+  .header-label { grid-column: 2; grid-row: 1; }
+}
+
+.download-list { list-style: none; }
